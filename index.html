@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yanzhe Liang</title>
+<meta name="description" content="Yanzhe Liang — video world models, infrastructure, harness systems.">
+<style>
+  :root {
+    --fg: #1a1a1a;
+    --mute: #9a9a96;
+    --faint: #d6d6d2;
+    --bg: #fbfbf9;
+    --serif: ui-serif, "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Songti SC", serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --fg: #e4e4e0; --mute: #74746f; --faint: #3a3a37; --bg: #10100f; }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font: 17px/1.75 var(--serif);
+    font-feature-settings: "kern", "liga", "onum";
+    -webkit-font-smoothing: antialiased;
+  }
+  main {
+    max-width: 33rem;
+    margin: 0 auto;
+    padding: 20vh 1.6rem 22vh;
+  }
+
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.4rem 1.5rem;
+    margin-bottom: 5.5rem;
+  }
+  h1 {
+    font-size: 1rem;
+    font-weight: 400;
+  }
+  h1 span { color: var(--mute); margin-left: 0.5em; }
+
+  /* links next to the name: muted, same serif, one thin underline */
+  .links { font-size: 0.94rem; color: var(--mute); }
+  .links a { color: var(--mute); }
+  .links a:hover, .links a:focus-visible { color: var(--fg); }
+  .links i { font-style: normal; margin: 0 0.55em; color: var(--faint); }
+
+  section { position: relative; }
+  section + section { margin-top: 4.5rem; }
+
+  /* labels: lowercase italic, hung in the left margin on wide screens */
+  .label {
+    display: block;
+    font-style: italic;
+    font-size: 0.92rem;
+    color: var(--mute);
+    margin-bottom: 0.9rem;
+  }
+  @media (min-width: 860px) {
+    .label {
+      position: absolute;
+      right: 100%;
+      top: 0;
+      margin: 0 2.75rem 0 0;
+      line-height: 1.85;
+      white-space: nowrap;
+    }
+  }
+
+  p { text-wrap: pretty; }
+  p + p, p + ol { margin-top: 1.3rem; }
+  em { font-style: italic; }
+  strong { font-weight: 600; }
+
+  /* beliefs: hanging numerals, no rules */
+  ol { list-style: none; counter-reset: b; }
+  ol li {
+    counter-increment: b;
+    position: relative;
+    padding-left: 1.9rem;
+  }
+  ol li + li { margin-top: 0.55rem; }
+  ol li::before {
+    content: counter(b) ".";
+    position: absolute;
+    left: 0;
+    color: var(--mute);
+  }
+  .ph { color: var(--faint); }
+
+  /* respawn points: plain text, one lit at a time */
+  .spawns { cursor: pointer; user-select: none; color: var(--mute); }
+  .spawns span { transition: color .5s ease; white-space: nowrap; }
+  .spawns span.here { color: var(--fg); }
+  .spawns i { font-style: normal; margin: 0 0.55em; color: var(--faint); }
+
+  a {
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-color: var(--faint);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.22em;
+    transition: color .3s ease, text-decoration-color .3s ease;
+  }
+  a:hover, a:focus-visible { text-decoration-color: currentColor; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    header, section { animation: in 1.1s cubic-bezier(.2,.7,.2,1) both; }
+    section:nth-of-type(1) { animation-delay: .1s; }
+    section:nth-of-type(2) { animation-delay: .2s; }
+    section:nth-of-type(3) { animation-delay: .3s; }
+    @keyframes in { from { opacity: 0; transform: translateY(5px); } }
+  }
+
+  @media (max-width: 640px) {
+    body { font-size: 16.5px; }
+    main { padding-top: 13vh; }
+    header { margin-bottom: 4rem; }
+    section + section { margin-top: 3.5rem; }
+  }
+
+  ::selection { background: var(--fg); color: var(--bg); }
+</style>
+</head>
+<body>
+<main>
+
+  <header>
+    <h1>Yanzhe Liang<span>梁彦哲</span></h1>
+    <nav class="links">
+      <a href="mailto:yanzhe.liang@connect.polyu.hk" title="yanzhe.liang@connect.polyu.hk">Email</a><i>/</i><a href="https://www.linkedin.com/in/yanzhe-liang-1a703020b/" target="_blank" rel="noopener">LinkedIn</a>
+    </nav>
+  </header>
+
+  <section>
+    <span class="label">now</span>
+    <p>I am interested in everything about video world models. Building the essential infrastructure, external tooling, and harness systems around such a high-potential system is what draws me in.</p>
+    <p>We see the video world model as <em>a multimodal, multi-turn interactive system</em> in the most general sense — which is why we believe it can retrace the path the LLM community took, from single-turn chatbots to multi-turn, long-horizon agents.</p>
+    <p>I will start by building harness systems to surface some early, slightly crazy results, while keeping a close eye on every possible road to native autoregression.</p>
+  </section>
+
+  <section>
+    <span class="label">beliefs</span>
+    <p>If you agree with the following, we are without doubt like-minded, and we will certainly have a great conversation:</p>
+    <ol>
+      <li><strong>Stop dressing world models up as 3D scenes or robot brains.</strong> Build one the 3D-centric way, à la World Labs, and it will always be bounded — at best a glorified novel-view synthesizer. Define one as a world action model (WAM) for robotics, and I’m afraid robotics itself, an expert system at heart, can barely stay afloat. A true world model is a powerful agentic system. Period.</li>
+      <li><strong>In the era of foundation models, what we may need more is a role like the game industry’s technical artist (TA)</strong> — someone with their own taste for a form of content, and the craft to distill that taste into the weights of a model at scale.</li>
+      <li>Multimodality isn’t intelligence, and video doesn’t reason — it’s I/O, and always has been. That doesn’t make it useless: creation alone is a world of possibility. And if the history of personal computing, from the command line to the GUI, teaches us anything, it’s that <strong>today’s terminal-style agent interfaces are by no means the end point.</strong> Which means…?</li>
+    </ol>
+  </section>
+
+  <section>
+    <span class="label">say hi</span>
+    <p>If so — whether you come from academia, industry, the artist community, or investment — I would love to have a <em>McDonald’s chat</em> with you, in place of the boring coffee chat.</p>
+    <p>I usually respawn at random in one of three places:</p>
+    <p class="spawns" title="click to respawn"><span>Shanghai, Xuhui Riverside</span><i>/</i><span>Shenzhen, Nanshan</span><i>/</i><span>Hong Kong</span></p>  </section>
+
+</main>
+<script>
+  // Random respawn: one location is lit per visit; click to re-roll.
+  (function () {
+    var box = document.querySelector('.spawns');
+    var items = box.querySelectorAll('span');
+    var cur = -1;
+    function respawn() {
+      var n;
+      do { n = Math.floor(Math.random() * items.length); } while (n === cur && items.length > 1);
+      if (cur >= 0) items[cur].classList.remove('here');
+      items[n].classList.add('here');
+      cur = n;
+    }
+    respawn();
+    box.addEventListener('click', respawn);
+  })();
+</script>
+</body>
+</html>
