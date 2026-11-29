@@ -115,6 +115,7 @@
     section:nth-of-type(1) { animation-delay: .1s; }
     section:nth-of-type(2) { animation-delay: .2s; }
     section:nth-of-type(3) { animation-delay: .3s; }
+    section:nth-of-type(4) { animation-delay: .4s; }
     @keyframes in { from { opacity: 0; transform: translateY(5px); } }
   }
 
@@ -126,6 +127,44 @@
   }
 
   ::selection { background: var(--fg); color: var(--bg); }
+
+  /* blog: one thin-ruled block per post — no cards, no fills, no radius */
+  .posts { margin-top: .2rem; }
+  #blog { break-inside: avoid; }
+  .post-item {
+    display: block;
+    padding: 1rem 1.15rem 1.1rem;
+    border: 1px solid var(--faint);
+    text-decoration: none;
+    break-inside: avoid;
+    transition: border-color .3s ease;
+  }
+  .post-item + .post-item { margin-top: .7rem; }
+  .post-item:hover, .post-item:focus-visible { border-color: var(--mute); }
+  .post-item .date {
+    display: block;
+    font-size: .82rem;
+    font-style: italic;
+    color: var(--mute);
+    margin-bottom: .3rem;
+  }
+  .post-item .title {
+    display: block;
+    font-size: 1.02rem;
+    text-decoration: underline;
+    text-decoration-color: var(--faint);
+    text-decoration-thickness: 1px;
+    text-underline-offset: .22em;
+    transition: text-decoration-color .3s ease;
+  }
+  .post-item:hover .title, .post-item:focus-visible .title { text-decoration-color: currentColor; }
+  .post-item .desc {
+    display: block;
+    font-size: .9rem;
+    line-height: 1.6;
+    color: var(--mute);
+    margin-top: .4rem;
+  }
 </style>
 </head>
 <body>
@@ -134,7 +173,7 @@
   <header>
     <h1>Yanzhe Liang<span>梁彦哲</span></h1>
     <nav class="links">
-      <a href="mailto:yanzhe.liang@connect.polyu.hk" title="yanzhe.liang@connect.polyu.hk">Email</a><i>/</i><a href="https://www.linkedin.com/in/yanzhe-liang-1a703020b/" target="_blank" rel="noopener">LinkedIn</a>
+      <a href="mailto:yanzhe.liang@connect.polyu.hk" title="yanzhe.liang@connect.polyu.hk">Email</a><i>/</i><a href="https://www.linkedin.com/in/yanzhe-liang-1a703020b/" target="_blank" rel="noopener">LinkedIn</a><i>/</i><a href="#blog">Blog</a>
     </nav>
   </header>
 
@@ -160,6 +199,17 @@
     <p>If so — whether you come from academia, industry, the artist community, or investment — I would love to have a <em>McDonald’s chat</em> with you, in place of the boring coffee chat.</p>
     <p>I usually respawn at random in one of three places:</p>
     <p class="spawns" title="click to respawn"><span>Shanghai, Xuhui Riverside</span><i>/</i><span>Shenzhen, Nanshan</span><i>/</i><span>Hong Kong</span></p>  </section>
+
+  <section id="blog">
+    <span class="label">blog</span>
+    <div class="posts">
+      <a class="post-item" href="posts/agent-skills.html">
+        <span class="date">November 2026</span>
+        <span class="title">Agent Skills: Externalizing Procedural Knowledge from Execution Traces</span>
+        <span class="desc">How agents turn execution traces into reusable skills, what those skills look like across task domains, and what happens when a skill rewrites the text condition of a video diffusion model.</span>
+      </a>
+    </div>
+  </section>
 
 </main>
 <script>
