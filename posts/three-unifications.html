@@ -135,6 +135,9 @@ svg line[stroke]{stroke:var(--faint)}
   h2{font-size:1.32rem}
   h3{font-size:1.08rem}
 }
+
+/* code blocks: hairline frame + soft tint; no radius, no shadow */
+pre{border:1px solid var(--faint);background:var(--tint-neutral);padding:.9rem 1.1rem;margin:1.9rem 0}
 </style>
 </head>
 <body>
@@ -147,11 +150,11 @@ svg line[stroke]{stroke:var(--faint)}
 <h1>Three Unifications in Foundation Model Training</h1>
 <p class="meta">Date: November 29, 2026 &nbsp;|&nbsp; Estimated Reading Time: 23 min &nbsp;|&nbsp; Author: Yanzhe Liang</p>
 
-<p>Three preprints posted within eight days of each other in October 2026 each remove a boundary that foundation-model training usually treats as structural; none of them claims a new scaling law.</p>
+<p>Three preprints posted within eight days of each other last month each take a boundary that usually looks structural and quietly move it. None of them claims a new scaling law, which is part of why they are worth reading closely.</p>
 
-<p>As proof-of-concept demonstrations they are concrete. Cola2 generates continuous latent blocks and then re-encodes the text it has just written, reporting a 60.10 average over eight tasks from 346.03B source tokens. IntReal releases 100K interleaved text-and-image samples and a seven-dimension evaluation suite, then uses that suite to show that supervised fine-tuning improves text while degrading images. Unified Training puts pretraining, midtraining, SFT and RL through one weighted likelihood trainer, with a 124M-parameter controlled study and a 0.76B-parameter real-world study. All three ship code or weights, so the claims are inspectable rather than purely rhetorical.</p>
+<p>They are concrete about it. Cola2 generates continuous latent blocks, realizes them as text, and then re-encodes the text it just wrote; a checkpoint trained on 346.03B source tokens reaches a reported 60.10 average over eight tasks. IntReal releases 100K interleaved text-and-image samples together with a seven-dimension evaluation suite, and uses that suite to show that supervised fine-tuning improves text while degrading images. Song et al. put pretraining, midtraining, SFT and RL through a single weighted likelihood trainer, with a 124M-parameter controlled study and a 0.76B-parameter real-world study. All three ship code or weights, so the claims can be checked rather than taken on faith.</p>
 
-<p>The question they raise together is not which stage to keep, but what has to be shared for a training loop to close: a representation, a measurement, or an objective. This post is about those three shared things. It is not about agent harnesses, external skill libraries, or inference-time scaffolding; that layer is covered in a separate post on this site. Nor is it a survey of continuous-latent language models or of diffusion language models. The three papers are worked examples of three different consolidation moves, and I use them at the level of mechanism.</p>
+<p>What they share is a question rather than a technique: what has to live in one place for the loop to close — a representation, a measurement, or an objective. This post is about those three places. It is not about agent harnesses or external skill libraries, which are a different layer of the stack and are covered in a separate post on this site, and it is not a survey of continuous-latent or diffusion language models. The three papers are worked examples.</p>
 
 <nav class="toc">
   <div class="t">Table of Contents</div>
@@ -198,7 +201,7 @@ svg line[stroke]{stroke:var(--faint)}
 
 <ul>
 <li><strong>Representation.</strong> Cola2 puts semantic planning in a continuous latent space and token realization in a discrete decoder, then lets gradients from the decoder shape what the latent retains.</li>
-<li><strong>Measurement.</strong> IntReal builds the dataset and the diagnostic metric together, so the training procedure can be read against a fixed, dimension-by-dimension ruler.</li>
+<li><strong>Measurement.</strong> IntReal builds the dataset and the diagnostic metric together, so a training result can be read against a fixed, dimension-by-dimension ruler.</li>
 <li><strong>Objective.</strong> Unified Training rewrites RL as likelihood fitting so that every stage can be expressed as a weighted cross-entropy over a shared data format.</li>
 </ul>
 
@@ -230,21 +233,21 @@ svg line[stroke]{stroke:var(--faint)}
 <figcaption>Overview of the three unifications and the paper that instantiates each one. (Image source: original diagram drawn for this post from Guo et al. 2026, Yu et al. 2026, and Song et al. 2026).</figcaption>
 </figure>
 
-<p>The order above is not a pipeline. Cola2 could be trained with the IntReal evaluation suite, and unified training could in principle supply the trainer for either of the other two, but no paper attempts this. Reading them as three components of one architecture would be a mistake. They are three answers to three different questions about where the boundary should sit.</p>
+<p>The order is not a pipeline.</p>
+
+<p>Cola2 could in principle be trained with the IntReal evaluation suite, and unified training could supply the trainer for either of the other two, but nobody has tried this. Reading them as three components of one architecture would be a mistake. They are three answers to three different questions about where the boundary should sit.</p>
 
 <div class="note">
-<strong>How this post came about.</strong> These three papers were located, downloaded, and sketched as mechanism diagrams in a single reading session. The diagrams below are original SVG redrawn from the papers' described mechanisms, not reproduced figures from the PDFs. Where a number comes from a reported ablation or a project page rather than from a result I verified against the primary PDF, I say so.
+These three papers were located, downloaded, and sketched as mechanism diagrams in a single reading session, which is why the figures here are original SVG redrawn from the described mechanisms rather than reproduced from the PDFs. Where a number comes from a reported ablation or a project page instead of a result I checked against the primary paper, I say so.
 </div>
 
 <h2 id="one">Component One: Representation</h2>
 
-<p><strong>Continuous-latent hierarchical generation</strong> (<a href="https://arxiv.org/abs/2610.31305">Guo et al. 2026</a>) defines a division of labour in which a continuous representation carries semantics and a discrete decoder realizes tokens. Cola2 is the second system in this line, following <a href="https://arxiv.org/abs/2605.06548">Cola DLM</a>, which framed its diffusion process as latent prior transport rather than token-level observation recovery.</p>
-
-<p>The abstract of Cola2 states the problem as one of compression: what the latent space compresses, and how the discrete generator uses it. Those are treated as a joint design problem, not two separate modules to be tuned in isolation.</p>
+<p>Cola2 (<a href="https://arxiv.org/abs/2610.31305">Guo et al. 2026</a>) sits at the representation boundary. It is the second system in a line that started with <a href="https://arxiv.org/abs/2605.06548">Cola DLM</a>, which framed its diffusion process as latent prior transport rather than token-level observation recovery. The newer paper asks a narrower question: what the latent space compresses, and how the discrete generator uses it. Those two are treated as one design problem, not two modules to be tuned separately.</p>
 
 <h3 id="compress">What the Latent Compresses</h3>
 
-<p><strong>Dynamic segmentation</strong> (<a href="https://arxiv.org/abs/2610.31305">Guo et al. 2026</a>) defines the unit of compression as a semantic span rather than a fixed number of tokens. The compression rate is held near a target by an auxiliary-loss-free negative feedback controller, so the rate controller does not compete with representation learning for the same loss terms.</p>
+<p>The unit of compression is a semantic span, not a fixed number of tokens. Text is segmented dynamically, and the compression rate is held near a target by an auxiliary-loss-free negative feedback controller. This detail matters: the rate controller does not compete with representation learning for the same loss terms, which is usually where these schemes get awkward.</p>
 
 <p>The rest of the encoder setup is a short list.</p>
 
@@ -252,16 +255,20 @@ svg line[stroke]{stroke:var(--faint)}
 <li>Reconstruction and generation supervision are combined, so the latent has to be both compact and predictive.</li>
 <li>A block-causal masked diffusion decoder is trained on clean, noisy, and dropped latent conditions, which makes it tolerant of imperfect latents at inference.</li>
 <li>Classifier-free guidance adjusts the balance between faithful semantic reconstruction and autonomous generation.</li>
-<li>During inference the released preset uses an 8-step low-noise-biased Euler DiT schedule, DiT CFG 10, decoder CFG -0.9, greedy token selection, and <code>max_new_tokens=32</code>.</li>
+<li>The released generation preset uses an 8-step low-noise-biased Euler DiT schedule, DiT CFG 10, decoder CFG -0.9, greedy token selection, and <code>max_new_tokens=32</code>.</li>
 </ul>
 
-<p>That last item is a useful reminder of how much of a generative system lives in the sampling configuration. Greedy token selection does not make Cola2 deterministic, because latent generation starts from Gaussian noise; the model card asks for a seeded generator when outputs are compared.</p>
+<p>That last item is a useful reminder of how much of a generative system lives in the sampling configuration.</p>
+
+<p>Greedy token selection does not make Cola2 deterministic, because latent generation starts from Gaussian noise, so the model card asks for a seeded generator when outputs are compared.</p>
 
 <h3 id="coadapt">Co-Adaptation and the Re-Encoding Loop</h3>
 
-<p>Two gradient paths in Cola2 point in deliberately different directions. Token-prediction gradients flow back through the latents and update the encoder, so the discrete decoder shapes what the continuous representation keeps. Flow Matching prior learning is decoupled from representation learning with a stop-gradient, so fitting the latent distribution does not drag the representation around.</p>
+<p>Two gradient paths here point in deliberately different directions. Token-prediction gradients flow back through the latents and update the encoder, so the discrete decoder gets to shape what the continuous representation keeps. Flow Matching prior learning is decoupled from representation learning with a stop-gradient, so fitting the latent distribution does not drag the representation around.</p>
 
-<p>The inference loop closes the system. From the abstract, verbatim: "During inference, generated text is re-encoded under a fixed span layout to keep the latent history consistent with the actual text context." Without that step, the latent history would describe what the model intended to write rather than what it actually wrote.</p>
+<p>One loop tightens the coupling; the other cuts it.</p>
+
+<p>The inference loop closes the system. From the abstract, verbatim: "During inference, generated text is re-encoded under a fixed span layout to keep the latent history consistent with the actual text context." Without that step the latent history would describe what the model intended to write rather than what it actually wrote.</p>
 
 <figure>
 <svg viewBox="0 0 720 214" role="img" aria-label="Cola2 two-level generation with re-encoding feedback">
@@ -283,30 +290,31 @@ svg line[stroke]{stroke:var(--faint)}
 <figcaption>Two-level generation in Cola2 and the re-encoding loop that keeps the latent history aligned with the committed text. (Image source: original diagram redrawn from Guo et al. 2026).</figcaption>
 </figure>
 
-<p>Written as a loop, the inference procedure is short:</p>
+<p>Written out, the loop is short:</p>
 
 <pre><code>while not done:
-    z_next  = DiT.sample(latent_history)        # propose one latent block
-    tokens  = MDM.decode(z_next, cfg=-0.9)      # realize text
+    z      = DiT.sample(latent_history)   # propose one latent block
+    tokens = MDM.decode(z, cfg=-0.9)     # realize text
     commit(tokens)
-    latent_history = encoder(committed_text,
-                             fixed_span_layout)  # re-encode, not reuse z_next</code></pre>
+    latent_history = encoder(committed_text, fixed_span_layout)</code></pre>
 
-<p>The released checkpoint was trained on 346.03B source tokens and reaches a reported 60.10 average across eight evaluation tasks. The authors describe the latent DiT as unconverged, and the repository states plainly: "Cola2 is a base model, not an instruction-tuned chat assistant." The strongest public comparison in the paper is against Llama-3-8B, which Cola2 exceeds on HellaSwag (41.75 vs 39.21) and StoryCloze (80.42 vs 79.49).</p>
+<p>The released checkpoint was trained on 346.03B source tokens and reaches a reported 60.10 average across eight evaluation tasks. The authors describe the latent DiT as unconverged, and the repository states plainly: "Cola2 is a base model, not an instruction-tuned chat assistant." Its strongest public comparison is against Llama-3-8B, which it exceeds on HellaSwag (41.75 vs 39.21) and StoryCloze (80.42 vs 79.49).</p>
 
-<p>Those numbers need the caveat that comes with them. The repository says: "Models use different training recipes, tokenizers, and token-counting conventions, so this table contextualizes capability rather than isolating the generation paradigm." The 43-times-fewer-tokens framing in the abstract is the authors' framing, not a controlled efficiency result.</p>
+<p>That comparison needs its caveat.</p>
+
+<p>The repository says: "Models use different training recipes, tokenizers, and token-counting conventions, so this table contextualizes capability rather than isolating the generation paradigm." The 43-times-fewer-tokens framing in the abstract is the authors' framing, not a controlled efficiency result.</p>
 
 <h2 id="two">Component Two: Measurement</h2>
 
-<p><strong>Interleaved generation</strong> (<a href="https://arxiv.org/abs/2610.38425">Yu et al. 2026</a>) defines the output as an ordered sequence of alternating text and image blocks: a recipe with a photograph at every step, a travel guide, an illustrated story. A single image with a caption is not the task. The abstract names two obstacles, one of which is "the absence of fine-grained evaluation protocols that can reliably diagnose model performance across different capability dimensions".</p>
+<p>IntReal (<a href="https://arxiv.org/abs/2610.38425">Yu et al. 2026</a>) works on interleaved generation, where the output is an ordered sequence of alternating text and image blocks: a recipe with a photograph at every step, a travel guide, an illustrated story. A single image with a caption is not the task.</p>
 
-<p>IntReal supplies both halves at once: a dataset and a ruler. The second half is the more interesting one, because it changes what a training result means.</p>
+<p>The abstract names two obstacles, one of which is "the absence of fine-grained evaluation protocols that can reliably diagnose model performance across different capability dimensions".</p>
+
+<p>The paper supplies both halves at once — a dataset and a ruler — and the ruler is the more interesting half, because it changes what a training result means.</p>
 
 <h3 id="substrate">Data as a Substrate for Generation</h3>
 
-<p><strong>IntReal-100K</strong> (<a href="https://huggingface.co/datasets/yushaohan/IntReal-100K">Yu et al. 2026</a>) defines a corpus of 100K real-world interleaved samples with 538,452 images, drawn from seven sources and organized by what the content does rather than by its surface form: planning (26.1%), knowledge (21.2%), tutorials (34.7%), and stories (18.0%).</p>
-
-<p>The curation pipeline has four stages, described in the authors' Chinese write-up of the paper.</p>
+<p>IntReal-100K contains 100K real-world interleaved samples with 538,452 images, drawn from seven sources and organized by what the content does rather than by its surface form: planning (26.1%), knowledge (21.2%), tutorials (34.7%), and stories (18.0%). Curation has four stages, as described in the authors' Chinese write-up of the paper.</p>
 
 <ul>
 <li><strong>Metadata filtering</strong> checks resolution, aspect ratio, and file format.</li>
@@ -315,17 +323,17 @@ svg line[stroke]{stroke:var(--faint)}
 <li><strong>LLM annotation</strong> turns the cleaned content into instruction-tuning samples with a user prompt and a reasoning trace.</li>
 </ul>
 
-<p>Only about 10% of the collected pool survives. The stated reason is structural: one defective segment invalidates a long interleaved sample. This is the concrete version of a general point — data collected for multimodal understanding is not automatically usable for generation training, because generation has to produce image quality, sequence-level diversity, and consistency that understanding tasks never ask for.</p>
+<p>Only about 10% of the collected pool survives.</p>
+
+<p>The stated reason is structural: one defective segment invalidates a long interleaved sample. This is the concrete version of a more general point — data collected for multimodal understanding is not automatically usable for generation training, because generation has to produce image quality, sequence-level diversity, and consistency that understanding tasks never ask for.</p>
 
 <h3 id="seven">Seven Dimensions, Two Settings</h3>
 
-<p><strong>The IntReal Evaluation Suite</strong> (<a href="https://github.com/yushaohan/IntReal">Yu et al. 2026</a>) defines two evaluation settings and seven metrics. Holistic evaluation asks a model to generate the complete interleaved response from scratch; fine-grained evaluation fixes a ground-truth interleaved context and asks only for the next image, so every model is judged on the same preceding sequence.</p>
-
-<p>Each dimension gets an expert model rather than one general-purpose judge.</p>
+<p>There are two evaluation settings. Holistic evaluation asks a model to generate the complete interleaved response from scratch; fine-grained evaluation fixes a ground-truth interleaved context and asks only for the next image, so every model is judged on the same preceding sequence. Each dimension then gets an expert model rather than one general-purpose judge.</p>
 
 <ul>
-<li><strong>Text richness</strong> and <strong>text logicality</strong> are scored by an LLM judge, the first by blind comparison against real-world text, the second by checking for factual errors and contradictions.</li>
-<li><strong>Image aesthetic</strong> uses an image-quality assessment model; <strong>image diversity</strong> compares adjacent generated images in a visual representation space.</li>
+<li><strong>Text richness</strong> and <strong>text logicality</strong> go to an LLM judge: the first compares against real-world text without knowing which is which, the second checks for factual errors and contradictions.</li>
+<li><strong>Image aesthetic</strong> uses an image-quality assessment model, while <strong>image diversity</strong> compares adjacent generated images in a visual representation space.</li>
 <li><strong>Quantity compliance</strong> is computed directly from the image count.</li>
 <li><strong>Context fidelity</strong> derives visual rubrics from the preceding context and checks the generated image against them.</li>
 <li><strong>Subject consistency</strong> compares generated images with reference images at matched positions, and applies only to stories and tutorials.</li>
@@ -333,7 +341,9 @@ svg line[stroke]{stroke:var(--faint)}
 
 <p>The suite is validated three ways: maximum absolute pairwise Spearman correlation between dimensions of 0.42, 83.3% agreement with human judgments on the subjective dimensions, and cross-evaluator rank correlation above 0.9 when the judge model is swapped. The evaluation split is 600 samples, 150 per category, chosen partly to control cost — a single model has to generate more than 6,000 images for the full run.</p>
 
-<p>The released inference code writes both settings into one record. The following format is reproduced verbatim from the repository README:</p>
+<p>That is a lot of compute for a ruler, and it is worth keeping in mind when reading the numbers below.</p>
+
+<p>The released inference code writes both settings into one record. This format is reproduced verbatim from the repository README:</p>
 
 <pre><code>{
   "model": "my-model",
@@ -349,7 +359,9 @@ svg line[stroke]{stroke:var(--faint)}
   ]
 }</code></pre>
 
-<p>One naming detail is worth carrying into the challenges section. The repository calls these settings <em>self-forcing</em> (SF) and <em>teacher-forcing</em> (TF), and explicitly says it does so "by analogy". They are evaluation regimes, not the self-forcing training paradigm used in streaming video generation.</p>
+<p>One naming detail is worth carrying forward.</p>
+
+<p>The repository calls these settings <em>self-forcing</em> (SF) and <em>teacher-forcing</em> (TF), and says it does so "by analogy". They are evaluation regimes, not the self-forcing training paradigm used in streaming video generation.</p>
 
 <figure>
 <svg viewBox="0 0 720 286" role="img" aria-label="IntReal data, training and evaluation lanes">
@@ -384,27 +396,48 @@ svg line[stroke]{stroke:var(--faint)}
 
 <h3 id="sfttrade">What SFT Takes Away</h3>
 
-<p>The post-training experiment is where the ruler pays for itself. Supervised fine-tuning on IntReal-100K raises text richness by 29.04%, text logicality by 6.68%, and subject consistency by 6.53% relative to the base checkpoint, while image aesthetic and context fidelity get worse. A subsequent Flow-GRPO stage, trained on about 10K selected samples to generate the next image under a fixed interleaved context, recovers part of the visual performance. The seven-dimension mean moves 71.88 → 72.31 → 73.81.</p>
+<p>This is where the ruler pays for itself.</p>
 
-<p>The authors' conclusion is modest and worth keeping modest: interleaved generation can benefit from modality-specific optimization, rather than requiring joint text-and-image training at every stage. The same paper notes the limits — the comparison is sequential (base, then SFT, then SFT+RL) with no RL-only control from the base model, RL is conditioned on interleaved context, and the most striking numbers come from a single model family.</p>
+<p>Supervised fine-tuning on IntReal-100K raises text richness by 29.04%, text logicality by 6.68%, and subject consistency by 6.53% relative to the base checkpoint, while image aesthetic and context fidelity get worse. A subsequent Flow-GRPO stage, trained on about 10K selected samples to generate the next image under a fixed interleaved context, recovers part of the visual performance.</p>
+
+<pre><code>SenseNova-U1-8B-MoT   mean over 7 dimensions
+  base                 71.88
+  + SFT                72.31
+  + Flow-GRPO          73.81</code></pre>
+
+<p>A single aggregate would have shown "+0.43, then +1.50" and hidden the mechanism. Seven dimensions show that SFT and RL are doing different, partly opposing work. The authors' conclusion is correspondingly modest: interleaved generation can benefit from modality-specific optimization, rather than requiring joint text-and-image training at every stage. They also note the limits — the comparison is sequential (base, then SFT, then SFT+RL) with no RL-only control from the base model, RL is conditioned on interleaved context, and the most striking numbers come from a single model family.</p>
 
 <h2 id="three">Component Three: Objective</h2>
 
-<p><strong>Unified training</strong> (<a href="https://arxiv.org/abs/2610.40564">Song et al. 2026</a>) defines the foundation-model lifecycle as one likelihood objective over a time-varying mixture of data sources. The starting observation is that pretraining, midtraining, and SFT already share maximum likelihood and differ only in the data they consume; RL is the outlier because it optimizes expected reward. The abstract puts it in one sentence: "We show that this algorithmic separation is not fundamental."</p>
+<p>Unified Training (<a href="https://arxiv.org/abs/2610.40564">Song et al. 2026</a>) works at the objective boundary. Its starting observation is that pretraining, midtraining, and SFT already share maximum likelihood and differ only in the data they consume; RL is the outlier because it optimizes expected reward. The abstract puts it in one sentence: "We show that this algorithmic separation is not fundamental."</p>
 
 <p>Once the outlier is absorbed, the remaining design choices are which data to train on, in what proportions, and when. Conventional staged training becomes a special case of the schedule.</p>
 
 <h3 id="maxrl">MaxRL as Likelihood Fitting</h3>
 
-<p><strong>MaxRL</strong> (<a href="https://zanette-labs.github.io/MaxRL/">Tajwar et al.</a>) defines a binary-reward RL update as maximum-likelihood fitting to the current policy's success-conditioned distribution. That equivalence is the hinge of the whole construction: if an RL update can be written as fitting a target distribution, then it has the same form as supervised fitting and can share a trainer with static data.</p>
+<p>The hinge is <a href="https://zanette-labs.github.io/MaxRL/">MaxRL</a> (Tajwar et al.), which showed that a binary-reward RL update can be written as maximum-likelihood fitting to the current policy's success-conditioned distribution. If an RL update is fitting a target distribution, it has the same form as supervised fitting and can share a trainer with static data.</p>
 
-<p>The project page describes the shared format in one line: every example is a token sequence with nonnegative weights, and all sources are trained with the same weighted cross-entropy loss. Prompt tokens are masked for SFT and RL. For MaxRL, the generator samples several completions per prompt and estimates a pass rate; correct completions receive weight <span class="math">A = 1 / pass_rate</span>, incorrect completions receive zero, and prompts with no successful sample contribute no gradient. The loss is normalized by the total number of non-prompt tokens in the batch, so the relative contribution of static and generated data depends on the realized token mixture rather than on a fixed coefficient.</p>
+<p>The project page describes the shared format in one line: every example is a token sequence with nonnegative weights, and all sources are trained with the same weighted cross-entropy loss. Prompt tokens are masked for SFT and RL. For MaxRL the generator samples several completions per prompt and estimates a pass rate; correct completions get weight <span class="math">A = 1/p̂</span>, incorrect ones get zero, and prompts with no successful sample contribute no gradient. The loss is normalized by the number of non-prompt tokens in the batch, so the relative contribution of static and generated data follows the realized token mixture rather than a fixed coefficient.</p>
 
-<p>The framework also accommodates other targets. Binary-reward REINFORCE fits the same success-conditioned target with a different weighting over prompts, and a continuous-reward analogue is described under the same construction. This is a broader claim than "we replaced PPO with a loss"; it is a claim about which family of objectives can be expressed in one data format.</p>
+<p style="text-align:center"><span class="math">L = − ∑<sub>i</sub> w<sub>i</sub> log p(x<sub>i</sub> | x<sub>&lt;i</sub>) / N</span></p>
+
+<p>Here <span class="math">N</span> is the count of non-prompt tokens, and <span class="math">w<sub>i</sub></span> is the per-token weight. Written as a rule over sources, the assignment is almost boring:</p>
+
+<pre><code>for each example (prompt, completion):
+    w[prompt] = 0                       # masked everywhere
+    w[completion] = 1                   # static corpus and SFT
+    if source == "RL":
+        p_hat = pass_rate(completion)
+        w[completion] = 1 / p_hat if correct else 0
+        if no correct sample: skip</code></pre>
+
+<p>That is the whole unification.</p>
+
+<p>Everything else — the buffer, the generator, the mixture schedule — is engineering required to make one loop serve sources that arrive at different rates. The framework also accommodates other targets: binary-reward REINFORCE fits the same success-conditioned target with a different weighting over prompts, and a continuous-reward analogue is described under the same construction. This is a broader claim than replacing one RL algorithm with a loss; it is a claim about which objectives can be expressed in one data format.</p>
 
 <h3 id="onetrainer">One Trainer, One Asynchronous Loop</h3>
 
-<p><strong>The released training system</strong> (<a href="https://github.com/yudasong/unified-training">Song et al. 2026</a>) defines one trainer and one generator sharing a data buffer. Generators append evaluated responses using a recent copy of the model; the trainer samples static data and RL generations from the buffer, updates the model, and periodically publishes its weights. Generation and training run asynchronously, and because the construction allows arbitrary generation policies, the generator need not be the model currently being optimized.</p>
+<p>In the released system (<a href="https://github.com/yudasong/unified-training">Song et al. 2026</a>), generators append evaluated responses to a shared buffer using a recent copy of the model. The trainer samples static data and RL generations from that buffer, updates the model, and periodically publishes its weights. Generation and training run asynchronously, and because the construction allows arbitrary generation policies, the generator need not be the model currently being optimized.</p>
 
 <figure>
 <svg viewBox="0 0 720 268" role="img" aria-label="Four data sources feeding one weighted likelihood trainer">
@@ -436,30 +469,25 @@ svg line[stroke]{stroke:var(--faint)}
 <figcaption>Four data sources feeding a single weighted likelihood trainer, with an asynchronous generator and a shared buffer. (Image source: original diagram redrawn from Song et al. 2026 and the project page).</figcaption>
 </figure>
 
-<p>Expressed as data rather than as an architecture, the shared format is almost boring:</p>
+<p>Staged training is what happens when the mixture weights <span class="math">λ(t)</span> are one-hot at every step: all the weight sits on a single source.</p>
 
-<pre><code>example = {
-    "tokens":  [prompt_tokens, completion_tokens],
-    "weights": [0, 0, ..., A, A, ...],   # prompt masked
-}
-loss = - sum_i ( w_i * log p(tokens_i | tokens_before_i) ) / n_non_prompt_tokens
+<p>Letting them overlap and evolve is the whole design space.</p>
 
-# static data:      w_i = 1 on target tokens
-# MaxRL successes:  w_i = 1 / pass_rate
-# MaxRL failures:   w_i = 0
-# all-failed prompt: no gradient</code></pre>
-
-<p>That is the whole unification. Everything else — the buffer, the generator, the mixture schedule — is engineering required to make one loop serve sources that arrive at different rates.</p>
+<p>This is the cleanest of the three conceptually, and also the one where the systems work is least visible in the objective — an asynchronous generator brings throughput and staleness concerns that a loss function does not mention.</p>
 
 <h3 id="compute">Compute-Matched Comparisons</h3>
 
-<p><strong>Compute-matched comparison</strong> (<a href="https://arxiv.org/abs/2610.40564">Song et al. 2026</a>) defines the evaluation axis as cumulative training FLOPs rather than the number of RL updates, because different data mixtures cost different amounts even at matched update counts. The accounting includes pretraining, midtraining, RL generation, and optimization on both RL responses and mixed-in static data.</p>
+<p>Different data mixtures cost different amounts even at matched RL update counts, so the paper compares methods against cumulative training FLOPs rather than step count. The accounting includes pretraining, midtraining, RL generation, and optimization on both RL responses and mixed-in static data.</p>
 
 <p>The controlled study trains a 124M-parameter model from scratch on a fixed 20B-token pretraining stream and a 510M-token midtraining corpus of oracle reasoning traces, then runs 6,000 or 12,000 RL updates on natural-language reasoning puzzles. Evaluation distinguishes base tasks, extended tasks, and extended generalization to puzzle sizes absent from both midtraining and RL. Six staged variants are swept, spanning three midtraining budgets and two learning rates.</p>
 
-<p>The result is not a clean sweep. Staged training remains competitive at intermediate compute budgets, particularly on accuracy for the primary RL tasks; unified configurations reach higher accuracy and coverage at larger budgets, and dominate the observed frontier on extended generalization. The project page states the limit itself: "These frontiers characterize the configurations tested, but they are not a global optimum or a predictive scaling law."</p>
+<p>The result is not a clean sweep.</p>
 
-<p>Two further findings matter more than the frontier. First, mixing midtraining data into the final part of pretraining substantially reduces forgetting: unified checkpoints stay close to the pretraining-only model on held-out loss and on five general benchmarks, while staged midtraining moves both measures markedly worse. Second, the real-world setting trains a 0.76B-parameter model with mathematical RL on Math12K, mixes a 240M-token heterogeneous corpus at a constant 0% to 5% proportion, and reports that unified-trained checkpoints are a better starting point for a subsequent coding RL phase. The zero-mixing ablation uses the same asynchronous trainer, which makes it a control for adding data rather than for changing infrastructure.</p>
+<p>Staged training stays competitive at intermediate compute budgets, particularly on accuracy for the primary RL tasks; unified configurations reach higher accuracy and coverage at larger budgets and dominate the observed frontier on extended generalization. The project page states the limit itself: "These frontiers characterize the configurations tested, but they are not a global optimum or a predictive scaling law."</p>
+
+<p>Two findings matter more than the frontier.</p>
+
+<p>First, mixing midtraining data into the final part of pretraining substantially reduces forgetting: unified checkpoints stay close to the pretraining-only model on held-out loss and on five general benchmarks, while staged midtraining moves both measures markedly worse. Second, the real-world setting trains a 0.76B-parameter model with mathematical RL on Math12K, mixes a 240M-token heterogeneous corpus at a constant 0% to 5% proportion, and reports that unified-trained checkpoints are a better starting point for a subsequent coding RL phase. The zero-mixing ablation uses the same asynchronous trainer, which makes it a control for adding data rather than for changing infrastructure.</p>
 
 <h2 id="cases">Case Studies</h2>
 
@@ -467,66 +495,53 @@ loss = - sum_i ( w_i * log p(tokens_i | tokens_before_i) ) / n_non_prompt_tokens
 
 <h3 id="case1">Case Study 1: A Compression Ablation</h3>
 
-<p>The Cola2 segmentation ablation is the cleanest argument for dynamic spans. At a target compression rate of one latent per two tokens, with a maximum span length of 4, reported LAMBADA accuracy is:</p>
+<p>The Cola2 segmentation ablation is the cleanest argument for dynamic spans. At a target compression rate of one latent per two tokens, with a maximum span length of 4, reported LAMBADA accuracy is 16.8 for fixed length with tail dropping, 20.6 for random spans, 25.0 for dynamic segmentation, and 28.7 for the uncompressed baseline. With a maximum span length of 8, dynamic segmentation reaches 29.4 and edges past the uncompressed baseline.</p>
 
-<ul>
-<li>fixed length with tail dropping: 16.8</li>
-<li>random spans: 20.6</li>
-<li>dynamic segmentation: 25.0</li>
-<li>uncompressed baseline: 28.7</li>
-</ul>
-
-<p>With a maximum span length of 8, dynamic segmentation reaches 29.4 and edges past the uncompressed baseline. That last comparison needs care: the span-length budget is larger than in the other conditions, so it is not a matched-budget win. The defensible reading is narrower and more useful — <em>how</em> text is cut into spans matters as much as the compression rate itself.</p>
+<p>That last comparison needs care. The span-length budget is larger than in the other conditions, so it is not a matched-budget win. The defensible reading is narrower and more useful: <em>how</em> text is cut into spans matters as much as the compression rate itself.</p>
 
 <h3 id="case2">Case Study 2: Text Up, Images Down</h3>
 
-<p>The IntReal post-training sequence is a good example of why a diagnostic suite is worth more than a headline score. Written as the three checkpoints the paper reports:</p>
-
-<pre><code>SenseNova-U1-8B-MoT    seven-dimension mean
-  base                    71.88
-  + SFT on IntReal-100K   72.31   (text metrics up, image metrics down)
-  + Flow-GRPO             73.81   (visual metrics partly recovered)</code></pre>
-
-<p>A single aggregate would have shown "+0.43, then +1.50" and hidden the mechanism. The seven dimensions show that SFT and RL are doing different, partly opposing work. They also show why the paper's headline claim — unimodal optimization can help interleaved generation — is a suggestion about scheduling, not a proof that RL alone caused the gain.</p>
+<p>The IntReal post-training sequence is a good example of why a diagnostic suite is worth more than a headline score, and the three checkpoints above make the point without any extra machinery. A single aggregate would have hidden the mechanism; seven dimensions show SFT and RL doing different, partly opposing work. They also show why the paper's headline claim — unimodal optimization can help interleaved generation — is a suggestion about scheduling, not a proof that RL alone caused the gain.</p>
 
 <h3 id="case3">Case Study 3: Mixing Before Forgetting</h3>
 
-<p>In the controlled Unified Training study, staged midtraining extended from its best two-epoch configuration to four epochs reduces final RL accuracy. Adding more of the same corpus <em>during pretraining and RL</em>, by contrast, keeps improving it. The same data, the same rough budget, different placement in the schedule.</p>
+<p>In the controlled Unified Training study, extending staged midtraining from its best two-epoch configuration to four epochs reduces final RL accuracy. Adding more of the same corpus <em>during pretraining and RL</em>, by contrast, keeps improving it. Same data, roughly the same budget, different placement in the schedule.</p>
 
-<p>The retention result is the sharper one. The configurations with the strongest final reasoning performance also largely preserve held-out pretraining loss and the mean of five general benchmarks, while the staged configuration selected for best retention is already substantially worse. This is the empirical version of the paper's framing: if the objective is shared, forgetting becomes a data-scheduling problem rather than an inevitable cost of handing off between stages.</p>
+<p>The retention result is sharper. The configurations with the strongest final reasoning performance also largely preserve held-out pretraining loss and the mean of five general benchmarks, while the staged configuration selected for best retention is already substantially worse. If the objective is shared, forgetting starts to look like a data-scheduling problem rather than an inevitable cost of handing off between stages.</p>
 
 <h3 id="case4">Case Study 4: Drawing the Three Loops</h3>
 
-<p>When I sketched these three systems as mechanism diagrams, a pattern appeared that the abstracts do not state. Cola2's loop closes at inference, through re-encoding. IntReal's loop closes through evaluation, because the metric converts a training result into a per-dimension diagnosis that changes the next training stage. Unified Training's loop closes inside the trainer, through a buffer that turns the model's own generations into the next batch of data.</p>
+<p>Sketched as mechanism diagrams, a pattern appears that none of the abstracts states. Cola2's loop closes at inference, through re-encoding. IntReal's loop closes through evaluation, because the metric turns a training result into a per-dimension diagnosis that changes the next stage. Unified Training's loop closes inside the trainer, through a buffer that turns the model's own generations into the next batch of data.</p>
 
-<p>All three diagrams draw a closed circuit. That is a property of the drawing, not of the evidence. Cola2's latent DiT is unconverged; IntReal's strongest training result has no RL-only control; Unified Training's largest model is 0.76B parameters and its authors decline to call the frontier a scaling law. A diagram is a map of the mechanism, not a measurement of how well the mechanism works. I would use these three as reading aids and cite the tables instead.</p>
+<p>All three diagrams draw a closed circuit.</p>
+
+<p>That is a property of the drawing, not of the evidence. Cola2's latent DiT is unconverged; IntReal's strongest training result has no RL-only control; Unified Training's largest model is 0.76B parameters and its authors decline to call the frontier a scaling law. A diagram is a map of the mechanism, not a measurement of how well it works. I would use these three as reading aids and cite the tables instead.</p>
 
 <h2 id="challenges">Challenges</h2>
 
-<p>A few limitations recur across all three papers, and one or two are specific to the way they are being compared here.</p>
+<p>After going through the three systems, I start to see a few recurring limitations, and one or two are specific to comparing them side by side.</p>
 
-<ul>
-<li><strong>Evidence is thinner than the loops.</strong> Cola2 calls its own checkpoint unconverged. IntReal's post-training comparison is sequential with no RL-only control, and the paper notes it has not tested mixed post-training with unimodal generation data or synthetic augmentation. Unified Training studies one RL task at a time and offers no automatic method for choosing mixture weights.</li>
-<li><strong>Budgets are not comparable across families.</strong> The 43-times-fewer-tokens figure in Cola2 is the authors' framing across models with different tokenizers, token-counting conventions, and training recipes; the repository says so explicitly. Unified Training addresses this within its own study by counting cumulative training FLOPs, but that accounting cannot be extended to the other two papers.</li>
-<li><strong>Inference is not free.</strong> Cola2 re-encodes committed text at every block and runs a classifier-free guidance branch in its decoder. IntReal's full evaluation requires more than 6,000 generated images per model. Unified Training removes separate RL infrastructure but introduces an asynchronous generator whose throughput and staleness become first-class systems concerns. All three papers ask for infrastructure co-design rather than claiming a wall-clock speedup.</li>
-<li><strong>Terminology drifts across communities.</strong> IntReal's repository names its two evaluation settings self-forcing and teacher-forcing "by analogy"; in streaming video generation, self-forcing names a training paradigm. "Unified" likewise means three different things here: a shared representation space, a shared evaluation protocol, and a shared loss. None of these uses is wrong, but reading them as one concept would be.</li>
-<li><strong>Scale is small.</strong> IntReal's evaluation split is 600 samples for cost reasons, and its authors call the equal-weight seven-dimension mean a rough comparison rather than an authoritative quality measure. Unified Training's largest reported run is 0.76B parameters; its authors explicitly leave cross-scale extrapolation open. Cola2's eight-task average comes from a single unconverged checkpoint.</li>
-</ul>
+<p><strong>Evidence is thinner than the loops.</strong> Cola2 calls its own checkpoint unconverged. IntReal's post-training comparison is sequential with no RL-only control, and the paper notes it has not tested mixed post-training with unimodal generation data or synthetic augmentation. Unified Training studies one RL task at a time and offers no automatic method for choosing mixture weights.</p>
+
+<p><strong>Budgets are not comparable across families.</strong> The 43-times-fewer-tokens figure in Cola2 is the authors' framing across models with different tokenizers, token-counting conventions, and training recipes; the repository says so explicitly. Unified Training addresses this within its own study by counting cumulative training FLOPs, but that accounting cannot be extended to the other two papers.</p>
+
+<p><strong>Inference is not free.</strong> Cola2 re-encodes committed text at every block and runs a classifier-free guidance branch in its decoder. IntReal's full evaluation requires more than 6,000 generated images per model. Unified Training removes separate RL infrastructure but introduces an asynchronous generator whose throughput and staleness become first-class systems concerns. All three papers ask for infrastructure co-design rather than claiming a wall-clock speedup.</p>
+
+<p><strong>Terminology drifts across communities.</strong> IntReal's repository names its two evaluation settings self-forcing and teacher-forcing "by analogy"; in streaming video generation, self-forcing names a training paradigm. "Unified" likewise means three different things here: a shared representation space, a shared evaluation protocol, and a shared loss. None of these uses is wrong, but reading them as one concept would be.</p>
+
+<p><strong>Scale is small.</strong> IntReal's evaluation split is 600 samples for cost reasons, and its authors call the equal-weight seven-dimension mean a rough comparison rather than an authoritative quality measure. Unified Training's largest reported run is 0.76B parameters, and its authors explicitly leave cross-scale extrapolation open. Cola2's eight-task average comes from a single unconverged checkpoint.</p>
 
 <div class="note">
-<strong>Open question I find most interesting.</strong> These three papers unify at the level of representation, measurement, and objective respectively. A different line of work asks whether several teachers that share a backbone, a latent space, and a noise schedule can be merged into one model — a unification at the level of the model itself. It is not obvious that a shared objective helps when the teachers disagree, nor that a seven-dimension diagnostic ruler transfers to continuous visual latents. I have not seen these two kinds of unification studied together.
+The open question is a different kind of unification. These three papers unify at the level of representation, measurement, and objective; another line of work asks whether several teachers sharing a backbone, a latent space, and a noise schedule can be merged into one model — unification at the level of the model itself. It is not obvious that a shared objective helps when the teachers disagree, nor that a seven-dimension diagnostic ruler transfers to continuous visual latents. I have not seen the two studied together.
 </div>
 
 <h2 id="takeaways">Takeaways</h2>
 
-<ol>
-<li><strong>The three papers remove three different boundaries.</strong> A shared representation, a shared measurement, and a shared objective are independent design choices; treating them as one trend flattens the differences.</li>
-<li><strong>Co-adaptation is the substantive idea in Cola2.</strong> What makes the framework different from earlier latent diffusion language models is that token-prediction gradients shape the encoder while prior learning is detached.</li>
-<li><strong>A ruler can be the contribution.</strong> IntReal's most useful output may be the seven-dimension suite, because it turns "SFT helped" into a statement about which capability improved and which degraded.</li>
-<li><strong>One loss is mostly a data-format claim.</strong> Unified Training's unification rests on expressing every source as a weighted token sequence; the staged pipeline becomes a special case of the mixture schedule.</li>
-<li><strong>Placement beats quantity in two of the three.</strong> Where midtraining data is inserted in the schedule matters more than adding more of it, and where a latent is re-encoded matters more than reusing it.</li>
-<li><strong>Read the caveats as part of the result.</strong> Unconverged checkpoints, sequential ablations, and small evaluation splits are not footnotes here; they bound what each paper supports.</li>
-</ol>
+<p>Three boundaries, three papers, and no single trend to extract from them.</p>
+
+<p>A shared representation, a shared measurement, and a shared objective are independent design choices; calling all of them "unification" is my shorthand, not a claim the papers make together. The narrower reading is this: In Cola2 the substantive move is co-adaptation — token-prediction gradients shape the encoder while prior learning is detached — and not the use of continuous latents by itself. In IntReal the ruler may be the contribution, because it turns "SFT helped" into a statement about which capability improved and which degraded. In Unified Training the unification is mostly a claim about data format: once every source is a weighted token sequence, the staged pipeline is just one choice of mixture schedule.</p>
+
+<p>Placement beats quantity in two of the three, which was not obvious going in. Where midtraining data is inserted in the schedule matters more than adding more of it; where a latent is re-encoded matters more than reusing it. And the caveats are part of the result, not footnotes to it — unconverged checkpoints, sequential ablations, and small evaluation splits bound what each paper actually supports. These are best read as three careful demonstrations that a boundary can move, not as evidence that it should.</p>
 
 <h2 id="citation">Citation</h2>
 
