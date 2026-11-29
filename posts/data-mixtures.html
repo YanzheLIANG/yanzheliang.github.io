@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Data Mixture Optimization for Language Model Pretraining</title>
-<meta name="description" content="A survey-style post on how pretraining data mixtures are optimized: static objectives, repetition and data constraints, dynamic schedules, and the evaluation metrics that make reported numbers hard to compare.">
+<meta name="description" content="A reading note on how pretraining data mixtures are optimized: static objectives, repetition and data constraints, dynamic schedules, and the evaluation rulers that make reported numbers hard to compare.">
 <style>
 :root{
   --tint-rose:#ecd3ce;
@@ -145,13 +145,11 @@ svg line[stroke]{stroke:var(--faint)}
 </header>
 
 <h1>Data Mixture Optimization for Language Model Pretraining</h1>
-<p class="meta">Date: November 29, 2026 &nbsp;|&nbsp; Estimated Reading Time: 28 min &nbsp;|&nbsp; Author: Yanzhe Liang</p>
+<p class="meta">Date: November 29, 2026 &nbsp;|&nbsp; Estimated Reading Time: 30 min &nbsp;|&nbsp; Author: Yanzhe Liang</p>
 
-<p>Treating the composition of a pretraining corpus as an optimizable object is a modest idea, and a useful one.</p>
+<p>Treating the composition of a pretraining corpus as something to optimize is a neat idea, and a fairly young one. <a href="https://arxiv.org/abs/2407.01492">RegMix</a>, <a href="https://arxiv.org/abs/2305.10429">DoReMi</a> and <a href="https://arxiv.org/abs/2411.05735">Aioli</a> show the shape of it: a few hundred small proxy runs are fitted into a predictor, and the mixture it picks is then applied to a much larger training run. What makes this less trivial than it first looks is that a mixture is not just a vector of sampling weights. It is entangled with how many times each domain has been seen, with the training step at which the weights are applied, and with the scale of the model that will finally be trained.</p>
 
-<p>Several proof-of-concept demonstrations, such as <a href="https://arxiv.org/abs/2407.01492">RegMix</a>, <a href="https://arxiv.org/abs/2305.10429">DoReMi</a> and <a href="https://arxiv.org/abs/2411.05735">Aioli</a>, serve as concrete examples: a few hundred small proxy runs are fitted into a predictor, and the resulting mixture is applied to a larger training run.</p>
-
-<p>The scope of mixture design extends beyond picking sampling weights for a fixed corpus; it can be framed as an optimization problem jointly conditioned on repetition rate <span class="math">r</span>, training step <span class="math">t</span>, and model scale <span class="math">N</span>.</p>
+<p>I read twenty-nine papers for this post, and organized the notes by the assumption each one relaxes. Most of the disagreement between them turns out to be a disagreement about premises, not about optimizers.</p>
 
 <nav class="toc">
   <div class="t">Table of Contents</div>
@@ -203,12 +201,12 @@ svg line[stroke]{stroke:var(--faint)}
 
 <h2 id="setup">Problem Setup</h2>
 
-<p>In a mixture-optimization setup, the corpus is partitioned into <span class="math">M</span> domains and the training distribution is a vector on the simplex. A small proxy model is trained under sampled mixtures, a predictor is fitted, and the predicted optimum is transferred to the target run. Three components recur across the literature:</p>
+<p>In a mixture-optimization setup, the corpus is split into <math><mi>M</mi></math> domains and the training distribution is a point on a simplex. A small proxy model is trained under sampled mixtures, a predictor is fitted, and the predicted optimum is transferred to the target run. Three pieces recur across the literature:</p>
 
 <ul>
-  <li><strong>Static search</strong>: sample or fit a mapping from a mixture to validation loss, then return one vector before training starts.</li>
-  <li><strong>Repetition and data constraints</strong>: account for the fact that domains are not infinite and that some tokens are seen more than once.</li>
-  <li><strong>Dynamic scheduling</strong>: update the mixture during training instead of fixing it at the start.</li>
+  <li><strong>Static search.</strong> Sample or fit a mapping from a mixture to validation loss, then return one vector before training starts.</li>
+  <li><strong>Repetition and data constraints.</strong> Account for the fact that domains are not infinite and that some tokens are seen more than once.</li>
+  <li><strong>Dynamic scheduling.</strong> Update the mixture during training instead of fixing it at the start.</li>
 </ul>
 
 <figure>
@@ -236,15 +234,19 @@ svg line[stroke]{stroke:var(--faint)}
 <figcaption>Overview of a data mixture optimization loop. The transfer arrow is where most of the disagreement in this literature sits. (Image source: original diagram based on <a href="https://arxiv.org/abs/2407.01492">Liu et al. 2025</a> and <a href="https://arxiv.org/abs/2403.16952">Ye et al. 2025</a>).</figcaption>
 </figure>
 
+<p>Most of the disagreement in this literature sits on the arrow that goes back from the target run to the proxy. That arrow is an assumption, and a lot of the work below is about when it holds.</p>
+
 <h3 id="objective">What Is Being Optimized</h3>
 
-<p><strong>Mixture weights</strong> (<a href="https://arxiv.org/abs/2112.11446">Rae et al. 2021</a>) define the sampling probability of each domain in a training batch. Gopher used a hand-tuned vector of 48 / 27 / 10 / 10 / 3 / 2 over six MassiveText subsets; most later work replaces that vector with one returned by an optimization procedure.</p>
+<p><strong>Mixture weights</strong> define the sampling probability of each domain in a training batch. <a href="https://arxiv.org/abs/2112.11446">Gopher</a> (Rae et al. 2021) used a hand-tuned vector of 48 / 27 / 10 / 10 / 3 / 2 over six MassiveText subsets; nearly every later paper replaces that vector with one returned by an optimization procedure. The common objective has three lines: a predictor maps a mixture to per-domain validation loss, an aggregation weights those losses, and an argmin returns the chosen point.</p>
 
-<p>The common objective has three lines. The first is a predictor, the second an aggregation, the third an argmin over the simplex:</p>
+<math display="block"><mtable columnalign="left" columnspacing="1em" rowspacing="0.5em">
+<mtr><mtd><msub><mi>L</mi><mi>i</mi></msub><mo>(</mo><mi>r</mi><mo>)</mo><mo>=</mo><msub><mi>c</mi><mi>i</mi></msub><mo>+</mo><msub><mi>k</mi><mi>i</mi></msub><mi mathvariant="normal">exp</mi><mo>(</mo><munder><mo>∑</mo><mi>j</mi></munder><msub><mi>t</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub><msub><mi>r</mi><mi>j</mi></msub><mo>)</mo></mtd></mtr>
+<mtr><mtd><mi>L</mi><mo>(</mo><mi>r</mi><mo>)</mo><mo>=</mo><munder><mo>∑</mo><mi>i</mi></munder><msub><mi>v</mi><mi>i</mi></msub><msub><mi>L</mi><mi>i</mi></msub><mo>(</mo><mi>r</mi><mo>)</mo></mtd></mtr>
+<mtr><mtd><msup><mi>r</mi><mo>*</mo></msup><mo>=</mo><munder><mo form="prefix">argmin</mo><mrow><mi>r</mi><mo>∈</mo><mi mathvariant="normal">Δ</mi></mrow></munder><mi>L</mi><mo>(</mo><mi>r</mi><mo>)</mo></mtd></mtr>
+</mtable></math>
 
-<pre><code>L_i(r) = c_i + k_i · exp( Σ_j t_ij · r_j )      per-domain validation loss
-L(r)   = Σ_i v_i · L_i(r)                       validation-weighted objective
-r*     = argmin_r L(r)   subject to Σ_j r_j = 1</code></pre>
+<p>Here <math><msub><mi>t</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub></math> is a fitted cross-domain coefficient, <math><msub><mi>v</mi><mi>i</mi></msub></math> is a validation weight, and <math><mi mathvariant="normal">Δ</mi></math> is the simplex. The exponential form is a conjecture, not a derivation: a power law diverges as a domain weight goes to zero, while observed losses stay finite because the model generalizes across domains. Ye et al. check the fitted surface against held-out mixtures and report that it works; that is about as much justification as there is. I return to this in the challenges section.</p>
 
 <figure>
 <svg viewBox="0 0 720 212" role="img" aria-label="The mixture vector lives on a simplex; the objective has three stages">
@@ -275,13 +277,11 @@ r*     = argmin_r L(r)   subject to Σ_j r_j = 1</code></pre>
 <figcaption>The mixture vector is a point on a simplex, and the objective is a three-stage mapping from that point back to one chosen vector. (Image source: original diagram based on <a href="https://arxiv.org/abs/2112.11446">Rae et al. 2021</a>).</figcaption>
 </figure>
 
-<p>The exponential form is used because a power law diverges as a domain weight approaches zero, while observed losses stay finite: cross-domain generalization keeps the loss bounded. It is a conjecture that is then checked against held-out mixtures, not a derivation.</p>
-
-<p>Two quantities that look like details turn out to dominate the result: the number of proxy runs needed to fit <span class="math">t_ij</span>, and whether the fitted law extrapolates beyond the scale at which it was fitted.</p>
+<p>Two details that look minor end up deciding whether the answer is usable: how many proxy runs it takes to fit <math><msub><mi>t</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub></math>, and whether the fitted surface says anything at a scale it was not fitted on.</p>
 
 <h3 id="rulers">Three Evaluation Rulers</h3>
 
-<p><strong>lm-evaluation-harness</strong> (<a href="https://doi.org/10.5281/zenodo.10256836">Gao et al. 2023</a>) defines three request types that lead to three different metrics. Keeping them separate is a precondition for reading any comparison in this field.</p>
+<p>Before comparing any two papers, it is worth pinning down what they measured. <a href="https://doi.org/10.5281/zenodo.10256836">lm-evaluation-harness</a> (Gao et al. 2023) defines three request types, and they lead to three different metrics.</p>
 
 <ul>
   <li><code>loglikelihood_rolling</code> computes a full teacher-forced log-likelihood over a string, for perplexity. Continuous, length-normalized, task-independent.</li>
@@ -299,21 +299,15 @@ r*     = argmin_r L(r)   subject to Σ_j r_j = 1</code></pre>
 <figcaption>Three evaluation rulers. A report of average downstream accuracy and a report of average test perplexity are measurements of different quantities. (Image source: original diagram based on <a href="https://doi.org/10.5281/zenodo.10256836">Gao et al. 2023</a>).</figcaption>
 </figure>
 
-<p>One number makes the point. <strong>Aioli</strong> (<a href="https://arxiv.org/abs/2411.05735">Chen et al. 2025</a>) reports that the correlation between perplexity and the macro-average of eight downstream tasks is 0.529, in the direction where lower perplexity predicts worse downstream performance. I return to this in the challenges section.</p>
+<p>One number is enough to see why this matters. <a href="https://arxiv.org/abs/2411.05735">Aioli</a> reports a 0.529 correlation between perplexity and the macro-average of eight downstream tasks, in the direction where lower perplexity predicts <em>worse</em> downstream performance. So "method A beats method B" is simply incomplete until the ruler is named. DoGE reports both average perplexity and six-task few-shot accuracy, which is the careful way to do it.</p>
 
 <h2 id="component-one">Component One: Static Mixture Optimization</h2>
 
-<p>A static method returns one vector before training starts. The differences between methods are in what is being minimized and in how many proxy runs the fit costs.</p>
+<p>A static method returns one vector before training starts. The methods differ in what they minimize and in how many proxy runs the fit costs, and those two choices are usually presented as one. They are not.</p>
 
 <h3 id="regression">Regression over Random Mixtures</h3>
 
-<p><strong>RegMix</strong> (<a href="https://arxiv.org/abs/2407.01492">Liu et al. 2025</a>) defines the mixture problem as regression. It samples mixtures from a Dirichlet distribution, trains a small proxy for each, fits a regressor from mixture to validation loss, and averages the top-100 predicted mixtures.</p>
-
-<ul>
-  <li>512 proxy runs at 1M parameters each; the target experiments use 1B models on 25B Pile tokens.</li>
-  <li>Validation loss on Pile-CC is reported as the best proxy target among those tried.</li>
-  <li>A 7B / 100B-token run is reported, but rank invariance of mixtures is verified only up to 1B.</li>
-</ul>
+<p><a href="https://arxiv.org/abs/2407.01492">RegMix</a> (Liu et al. 2025) treats the whole thing as regression. It samples mixtures from a Dirichlet distribution, trains a small proxy for each, fits a regressor from mixture to validation loss, and averages the top-100 predicted mixtures. No functional form is assumed for the loss surface, which is the appeal; the cost is that the predictor knows nothing outside the region it sampled.</p>
 
 <figure>
 <svg viewBox="0 0 720 196" role="img" aria-label="RegMix fits a regressor over randomly sampled mixtures">
@@ -342,23 +336,51 @@ r*     = argmin_r L(r)   subject to Σ_j r_j = 1</code></pre>
 <figcaption>RegMix replaces an assumed loss surface with a regressor fitted over randomly sampled mixtures; its predictor is only valid inside the sampled region. (Image source: original diagram based on <a href="https://arxiv.org/abs/2407.01492">Liu et al. 2025</a>).</figcaption>
 </figure>
 
-<p>The design is deliberately simple: no functional form is assumed for the loss surface. The cost is that the predictor is only as good as the sampled region of the simplex.</p>
+<ul>
+  <li>512 proxy runs at 1M parameters each; the target experiments use 1B models on 25B Pile tokens.</li>
+  <li>Validation loss on Pile-CC is the best proxy target among those tried.</li>
+  <li>A 7B / 100B-token run is reported, but rank invariance of mixtures is checked only up to 1B.</li>
+</ul>
 
 <h3 id="minimax">Minimax over Domains</h3>
 
-<p><strong>DoReMi</strong> (<a href="https://arxiv.org/abs/2305.10429">Xie et al. 2023</a>) defines a different objective: minimize the worst-case excess loss over domains, rather than the average. A 280M reference model and a 280M proxy model are trained, domain weights are updated online, and the trajectory average <span class="math">ᾱ</span> is transferred to an 8B model.</p>
+<p><a href="https://arxiv.org/abs/2305.10429">DoReMi</a> (Xie et al. 2023) minimizes a different quantity: the worst-case excess loss over domains, rather than the average. A 280M reference model and a 280M proxy are trained together, domain weights are updated online, and the trajectory average <math><mover><mi>α</mi><mo>¯</mo></mover></math> is transferred to an 8B model. The reference model is then thrown away.</p>
 
-<p><strong>Group DRO</strong> (<a href="https://arxiv.org/abs/1911.08731">Sagawa et al. 2020</a>) defines the update that DoReMi borrows: <code>q_g ∝ q_g · exp(η_q · ℓ_g)</code>. DoReMi substitutes domains for groups and clips per-token excess loss at zero. The reference model itself is discarded.</p>
+<figure>
+<svg viewBox="0 0 720 214" role="img" aria-label="DoReMi online loop with a reference and a proxy model">
+  <defs><marker id="ard" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5b5b5b"/></marker></defs>
+  <text x="8" y="20" class="t-t">DoReMi · minimax over domains</text>
+  <rect x="8" y="32" width="424" height="128" rx="3" class="dashbox"/>
+  <text x="20" y="50" class="t-s">online loop · 280M</text>
+  <rect x="20" y="60" width="150" height="38" rx="3" class="bx-w"/>
+  <text x="95" y="84" text-anchor="middle" class="t-b">reference</text>
+  <rect x="20" y="110" width="150" height="38" rx="3" class="bx-w"/>
+  <text x="95" y="134" text-anchor="middle" class="t-b">proxy</text>
+  <line x1="172" y1="78" x2="200" y2="98" class="ln" marker-end="url(#ard)"/>
+  <line x1="172" y1="128" x2="200" y2="110" class="ln" marker-end="url(#ard)"/>
+  <rect x="204" y="88" width="120" height="38" rx="3" class="bx-y"/>
+  <text x="264" y="112" text-anchor="middle" class="t-b">excess loss</text>
+  <line x1="326" y1="107" x2="350" y2="107" class="ln" marker-end="url(#ard)"/>
+  <rect x="354" y="88" width="66" height="38" rx="3" class="bx-g"/>
+  <text x="387" y="112" text-anchor="middle" class="t-b">weights</text>
+  <path d="M387,126 L387,150 L95,150 L95,148" class="ln-d" marker-end="url(#ard)"/>
+  <line x1="434" y1="107" x2="458" y2="107" class="ln" marker-end="url(#ard)"/>
+  <rect x="462" y="88" width="100" height="38" rx="3" class="bx-b"/>
+  <text x="512" y="112" text-anchor="middle" class="t-b">average ᾱ</text>
+  <line x1="564" y1="107" x2="588" y2="107" class="ln" marker-end="url(#ard)"/>
+  <rect x="592" y="88" width="118" height="38" rx="3" class="bx-p"/>
+  <text x="651" y="112" text-anchor="middle" class="t-b">8B target</text>
+  <line x1="8" y1="176" x2="710" y2="176" stroke="#e2e2df" stroke-width="1"/>
+  <text x="8" y="198" class="t-s">the reference model is discarded; only the trajectory average is transferred</text>
+</svg>
+<figcaption>DoReMi's online loop. A fixed reference and a moving proxy define per-domain excess loss, and the trajectory average of domain weights is transferred to a larger model. (Image source: original diagram based on <a href="https://arxiv.org/abs/2305.10429">Xie et al. 2023</a>).</figcaption>
+</figure>
 
-<p>The part of Sagawa et al. that is easiest to lose is its central finding. With an over-parameterized model, training loss goes to zero and ERM is already optimal on the training set, so worst-group test performance is determined by the generalization gap; strong regularization or early stopping is required for the reported 10–40 point worst-group gains. DoReMi keeps the optimizer and changes the objective.</p>
+<p>The update is borrowed from <a href="https://arxiv.org/abs/1911.08731">Group DRO</a> (Sagawa et al. 2020), <math><msub><mi>q</mi><mi>g</mi></msub><mo>∝</mo><msub><mi>q</mi><mi>g</mi></msub><mi mathvariant="normal">exp</mi><mo>(</mo><mi>η</mi><msub><mi>ℓ</mi><mi>g</mi></msub><mo>)</mo></math>, with domains substituted for groups and per-token excess loss clipped at zero. The part of Sagawa et al. that is easiest to lose is its central finding: with an over-parameterized model, training loss goes to zero and ERM is already optimal on the training set, so worst-group test performance is decided by the generalization gap. Their 10–40 point worst-group gains require strong regularization or early stopping. DoReMi keeps the optimizer and changes the objective, which is a reasonable thing to do, but it does not inherit the regularization argument.</p>
 
 <h3 id="laws">Parametric Mixture Laws</h3>
 
-<p><strong>Data Mixing Laws</strong> (<a href="https://arxiv.org/abs/2403.16952">Ye et al. 2025</a>) defines per-domain validation loss as an exponential function of the mixture vector, then solves for the mixture that minimizes the weighted sum. Its extrapolation ability comes from three nested scaling laws, not from the mixture law itself:</p>
-
-<pre><code>step law      small step count  → large step count
-size law      small model       → large model
-mixing law    seen mixtures     → unseen mixtures</code></pre>
+<p><a href="https://arxiv.org/abs/2403.16952">Data Mixing Laws</a> (Ye et al. 2025) assumes a functional form instead of learning one: per-domain validation loss is exponential in the mixture vector, and the optimum is solved for in closed form. The extrapolation ability, however, comes from three nested scaling laws rather than from the mixture law itself.</p>
 
 <figure>
 <svg viewBox="0 0 720 190" role="img" aria-label="Three nested scaling laws carry extrapolation">
@@ -385,19 +407,17 @@ mixing law    seen mixtures     → unseen mixtures</code></pre>
 <figcaption>Three nested scaling laws. The exponential mixture law alone does not extrapolate; the step and size laws carry it to a larger run. (Image source: original diagram based on <a href="https://arxiv.org/abs/2403.16952">Ye et al. 2025</a>).</figcaption>
 </figure>
 
-<ul>
-  <li>Reported validation MAE on three-domain mixtures: 0.0312 / 0.0121 / 0.0050, against 0.8758 / 0.1331 / 0.1045 for random guessing.</li>
-  <li>On 1B models with 100B RedPajama tokens, the optimized mixture matches the default mixture trained for 48% more steps.</li>
-  <li>The coefficient count grows as <span class="math">2M + 1</span>, which is the motivation for cheaper alternatives.</li>
-</ul>
+<p>Reported validation MAE on three-domain mixtures is 0.0312 / 0.0121 / 0.0050, against 0.8758 / 0.1331 / 0.1045 for random guessing. On 1B models with 100B RedPajama tokens, the optimized mixture matches the default mixture trained for 48% more steps. The coefficient count grows as <math><mn>2</mn><mi>M</mi><mo>+</mo><mn>1</mn></math>, which is the main motivation for cheaper alternatives.</p>
 
-<p><strong>BiMix</strong> (<a href="https://arxiv.org/abs/2405.14908">Ge et al. 2024</a>) defines a bivariate law in domain proportion and total data volume, <span class="math">L_i = A_i / r_i^α + B_i / s^β + C_i</span>, and solves the constrained optimum analytically. It reports mean extrapolation error below 0.2% and <span class="math">R²</span> of 0.9748 on The Pile and 0.9940 on SlimPajama. The assumption that domains do not interact is contradicted by RegMix §5.5, so the good fit should be read as evidence about the fit, not about the assumption.</p>
+<p><a href="https://arxiv.org/abs/2405.14908">BiMix</a> (Ge et al. 2024) fits a bivariate law in domain proportion and total data volume,</p>
+
+<math display="block"><msub><mi>L</mi><mi>i</mi></msub><mo>=</mo><mfrac><msub><mi>A</mi><mi>i</mi></msub><msup><msub><mi>r</mi><mi>i</mi></msub><mi>α</mi></msup></mfrac><mo>+</mo><mfrac><msub><mi>B</mi><mi>i</mi></msub><msup><mi>s</mi><mi>β</mi></msup></mfrac><mo>+</mo><msub><mi>C</mi><mi>i</mi></msub></math>
+
+<p>where <math><msub><mi>r</mi><mi>i</mi></msub></math> is the domain proportion, <math><mi>s</mi></math> the total volume, and <math><msub><mi>A</mi><mi>i</mi></msub><mo>,</mo><msub><mi>B</mi><mi>i</mi></msub><mo>,</mo><msub><mi>C</mi><mi>i</mi></msub></math> are fitted per domain. It solves the constrained optimum analytically and reports mean extrapolation error below 0.2%, with <math><msup><mi>R</mi><mn>2</mn></msup></math> of 0.9748 on The Pile and 0.9940 on SlimPajama. The assumption that domains do not interact is contradicted by RegMix §5.5, so I would read the good fit as evidence about the fit, not about the assumption.</p>
 
 <h3 id="quality">Quality and Diversity at Document Level</h3>
 
-<p><strong>QuaDMix</strong> (<a href="https://arxiv.org/abs/2504.16511">Liu et al. 2025</a>) defines the search at document granularity. It samples 3000 parameter vectors, trains a 1M-parameter proxy on 1B tokens for each, fits LightGBM, and searches 100,000 candidate points for the predicted optimum. The parameter vector controls both quality-criterion weights and 26 domain sampling rates.</p>
-
-<p>The quality scores are not invented inside QuaDMix. <strong>FineWeb-Edu</strong> (<a href="https://arxiv.org/abs/2406.17557">Penedo et al. 2024</a>) defines a score by distilling 460,000 Llama-3-70B 0–5 annotations into a linear regressor over sentence embeddings, with a threshold of 3; <strong>DataComp-LM</strong> (<a href="https://arxiv.org/abs/2406.11794">Li et al. 2024</a>) defines a fastText classifier trained on roughly 400,000 documents with OpenHermes 2.5 and ELI5 posts as positives and RefinedWeb as negatives, keeping the top 10%. Both scorers are biased toward instructional text, which is why QuaDMix merges three of them.</p>
+<p><a href="https://arxiv.org/abs/2504.16511">QuaDMix</a> (Liu et al. 2025) moves the search down to document granularity. It samples 3000 parameter vectors, trains a 1M-parameter proxy on 1B tokens for each, fits LightGBM, and searches 100,000 candidate points. A parameter vector controls both quality-criterion weights and 26 domain sampling rates.</p>
 
 <figure>
 <svg viewBox="0 0 720 206" role="img" aria-label="QuaDMix searches a quality by domain parameter grid">
@@ -430,7 +450,9 @@ mixing law    seen mixtures     → unseen mixtures</code></pre>
 <figcaption>QuaDMix moves the search from domain weights to a document-level grid; a fitted surrogate ranks sampled parameter vectors. (Image source: original diagram based on <a href="https://arxiv.org/abs/2504.16511">Liu et al. 2025</a>).</figcaption>
 </figure>
 
-<p>Two earlier selection methods are useful controls. <strong>DSIR</strong> (<a href="https://arxiv.org/abs/2302.03169">Xie et al. 2023</a>) defines selection as importance resampling over hashed n-gram features, selecting 100M documents from The Pile in 4.5 hours. <strong>DsDm</strong> (<a href="https://arxiv.org/abs/2401.12926">Engstrom et al. 2024</a>) defines selection directly as minimizing target loss with a linear datamodel, and reports a 2× compute multiplier. It also reports that, at equal compute, none of its baselines outperform random selection — a useful warning against equating "closer to the target distribution" with "better downstream".</p>
+<p>The quality scores are not invented inside QuaDMix. <a href="https://arxiv.org/abs/2406.17557">FineWeb-Edu</a> (Penedo et al. 2024) distills 460,000 Llama-3-70B 0–5 annotations into a linear regressor over sentence embeddings and thresholds at 3; <a href="https://arxiv.org/abs/2406.11794">DataComp-LM</a> (Li et al. 2024) trains a fastText classifier on roughly 400,000 documents with OpenHermes 2.5 and ELI5 posts as positives and RefinedWeb as negatives, keeping the top 10%. Both scorers lean toward instructional text, which is why QuaDMix merges three of them.</p>
+
+<p>Two earlier selection methods make useful controls. <a href="https://arxiv.org/abs/2302.03169">DSIR</a> (Xie et al. 2023) does importance resampling over hashed n-gram features and selects 100M documents from The Pile in 4.5 hours. <a href="https://arxiv.org/abs/2401.12926">DsDm</a> (Engstrom et al. 2024) minimizes target loss directly with a linear datamodel and reports a 2× compute multiplier — but also reports that, at equal compute, none of its baselines beat random selection. That is a useful warning against equating "closer to the target distribution" with "better downstream".</p>
 
 <figure>
 <svg viewBox="0 0 720 208" role="img" aria-label="Four static objectives for choosing a mixture">
@@ -449,46 +471,97 @@ mixing law    seen mixtures     → unseen mixtures</code></pre>
 
 <h2 id="component-two">Component Two: Repetition and Data Constraints</h2>
 
-<p>Compute-optimal scaling laws assume data is unlimited and seen once. That assumption fails in two distinct ways, which are often collapsed into the same word.</p>
+<p>Compute-optimal scaling laws assume data is unlimited and seen once. That assumption fails in two distinct ways, and the literature tends to collapse them into the same word, "repetition".</p>
 
 <h3 id="single-source">Single-Source Repetition</h3>
 
-<p><strong>Scaling Data-Constrained Language Models</strong> (<a href="https://arxiv.org/abs/2305.16264">Muennighoff et al. 2023</a>) defines a data-constrained scaling law that generalizes Chinchilla to repeated data. It replaces raw data volume and parameter count with effective quantities that saturate exponentially:</p>
+<p><a href="https://arxiv.org/abs/2305.16264">Muennighoff et al.</a> (2023) generalize Chinchilla to repeated data by replacing raw volume and parameter count with effective quantities that saturate exponentially.</p>
 
-<pre><code>D′ = U_D + U_D · R_D* · ( 1 − exp( −R_D / R_D* ) )
-R_D = D / U_D − 1          repeated epochs minus one
-R_D* ≈ 15.39   R_N* ≈ 5.31</code></pre>
+<math display="block"><msup><mi>D</mi><mo>′</mo></msup><mo>=</mo><msub><mi>U</mi><mi>D</mi></msub><mo>+</mo><msub><mi>U</mi><mi>D</mi></msub><msubsup><mi>R</mi><mi>D</mi><mo>*</mo></msubsup><mo>(</mo><mn>1</mn><mo>−</mo><msup><mi>e</mi><mrow><mo>−</mo><msub><mi>R</mi><mi>D</mi></msub><mo>/</mo><msubsup><mi>R</mi><mi>D</mi><mo>*</mo></msubsup></mrow></msup><mo>)</mo></math>
+
+<p>where <math><msub><mi>U</mi><mi>D</mi></msub></math> is the number of unique tokens and <math><msub><mi>R</mi><mi>D</mi></msub><mo>=</mo><mfrac><mi>D</mi><msub><mi>U</mi><mi>D</mi></msub></mfrac><mo>−</mo><mn>1</mn></math> counts repeated epochs minus one. The fitted constants are <math><msubsup><mi>R</mi><mi>D</mi><mo>*</mo></msubsup></math> ≈ 15.39 and <math><msubsup><mi>R</mi><mi>N</mi><mo>*</mo></msubsup></math> ≈ 5.31. Because <math><msubsup><mi>R</mi><mi>N</mi><mo>*</mo></msubsup></math> is smaller than <math><msubsup><mi>R</mi><mi>D</mi><mo>*</mo></msubsup></math>, surplus compute should go to epochs rather than parameters.</p>
+
+<figure>
+<svg viewBox="0 0 720 202" role="img" aria-label="Effective tokens saturate as data repetition grows">
+  <text x="8" y="20" class="t-t">Effective tokens saturate under whole-corpus repetition</text>
+  <path d="M60,40 L60,172 L430,172" class="ln"/>
+  <path d="M60,172 C110,120 180,76 270,60 L420,56" class="ln"/>
+  <line x1="60" y1="56" x2="420" y2="56" class="ln-d"/>
+  <line x1="270" y1="60" x2="270" y2="172" class="ln-d"/>
+  <circle cx="112" cy="134" r="4.5" class="bx-b"/>
+  <text x="124" y="138" class="t-s">4 epochs ≈ fresh data</text>
+  <text x="278" y="50" class="t-s">plateau ≈ 16×</text>
+  <text x="240" y="190" text-anchor="middle" class="t-s">repeated epochs minus one →</text>
+  <text x="284" y="166" class="t-s">half-life ≈ 15.39</text>
+
+  <line x1="452" y1="30" x2="452" y2="194" stroke="#e2e2df" stroke-width="1"/>
+  <rect x="468" y="48" width="240" height="52" rx="3" class="bx-g"/>
+  <text x="482" y="70" class="t-b">premise</text>
+  <text x="482" y="90" class="t-s">every domain repeats together</text>
+  <rect x="468" y="116" width="240" height="52" rx="3" class="bx-y"/>
+  <text x="482" y="138" class="t-b">consequence</text>
+  <text x="482" y="158" class="t-s">returns flatten near 16 epochs</text>
+</svg>
+<figcaption>Effective token count under whole-corpus repetition. The fitted half-life constant puts the plateau near sixteen epochs, which is why four epochs are nearly free. (Image source: original diagram based on <a href="https://arxiv.org/abs/2305.16264">Muennighoff et al. 2023</a>).</figcaption>
+</figure>
 
 <ul>
   <li>More than 400 runs, 10M to 9B parameters, up to 900B tokens and 1500 epochs.</li>
   <li>Up to 4 epochs of repeated data is nearly as good as fresh data; at 8.7B, 44B unique tokens is only 0.5% worse than 178B.</li>
-  <li>Because <span class="math">R_N*</span> is smaller than <span class="math">R_D*</span>, surplus compute should go to epochs rather than parameters. At 9.3e21 FLOPs with 25B unique tokens, the optimum uses 27% fewer parameters than Chinchilla suggests.</li>
+  <li>At 9.3e21 FLOPs with 25B unique tokens, the optimum uses 27% fewer parameters than Chinchilla suggests.</li>
 </ul>
 
-<p><strong>To Repeat or Not To Repeat</strong> (<a href="https://arxiv.org/abs/2305.13230">Xue et al. 2023</a>) defines the degradation side of the same phenomenon: under a token crisis, multi-epoch training overfits, and larger models degrade more. On T5-Base with C4, masked-token accuracy falls from 64.6 at one epoch to 61.7 at 2^8 epochs. Late-introduced dropout at rate 0.1 is the only regularizer that reliably helps. It does not give a safe epoch threshold; the four-epoch claim belongs to Muennighoff et al.</p>
+<p><a href="https://arxiv.org/abs/2305.13230">To Repeat or Not To Repeat</a> (Xue et al. 2023) is the degradation side of the same phenomenon: under a token crisis, multi-epoch training overfits, and larger models degrade more. On T5-Base with C4, masked-token accuracy falls from 64.6 at one epoch to 61.7 at <math><msup><mn>2</mn><mn>8</mn></msup></math> epochs. Late-introduced dropout at rate 0.1 is the only regularizer that reliably helps. It does not give a safe epoch threshold; the four-epoch claim belongs to Muennighoff et al.</p>
 
 <div class="note">
-<strong>Reading note.</strong> Text extraction from PDFs drops superscripts. In the extracted text of Xue et al., <code>2^27 tokens</code> and <code>2^8 epochs</code> appear as <code>227 tokens</code> and <code>28 epochs</code>. Read literally, the repetition strength is off by an order of magnitude. Every exponential quantity in this post was checked against surrounding text in the PDF.
+<strong>Reading note.</strong> PDF text extraction drops superscripts. In the extracted text of Xue et al., <code>2^27 tokens</code> and <code>2^8 epochs</code> appear as <code>227 tokens</code> and <code>28 epochs</code>. Read literally, the repetition strength is off by an order of magnitude. Every exponential quantity quoted in this post was checked against surrounding text in the PDF.
 </div>
 
-<p><strong>Deduplicating Training Data</strong> (<a href="https://arxiv.org/abs/2107.06499">Lee et al. 2022</a>) defines a different problem: duplicates that already exist inside the corpus. One 61-word sentence appears 61,036 times verbatim in C4; removing such content cuts memorized emissions by 10× and shrinks datasets by up to 19%. This is about evaluation contamination, not about training for multiple epochs.</p>
+<p><a href="https://arxiv.org/abs/2107.06499">Deduplicating Training Data</a> (Lee et al. 2022) is about a different problem: duplicates that already exist inside the corpus. One 61-word sentence appears 61,036 times verbatim in C4; removing such content cuts memorized emissions by 10× and shrinks datasets by up to 19%. This is evaluation contamination, not multi-epoch training.</p>
 
 <h3 id="in-mixture">Repetition inside a Mixture</h3>
 
-<p><strong>Scaling Laws for Mixture Pretraining Under Data Constraints</strong> (<a href="https://arxiv.org/abs/2605.12715">Sedova et al. 2026</a>) defines a repetition-aware mixture law fitted on more than 2000 runs spanning 101M to 939M parameters. Its reported optimal repetition is 15–20 times, well above four.</p>
+<p><a href="https://arxiv.org/abs/2605.12715">Sedova et al.</a> (2026) fit a repetition-aware mixture law on more than 2000 runs spanning 101M to 939M parameters, and report an optimal repetition of 15–20 times — well above four. The reason is structural rather than empirical. In a mixture experiment only the target domain is upsampled; the generic domain keeps supplying fresh tokens. The four-epoch result was derived under whole-corpus repetition, where every domain repeats together.</p>
 
-<p>The reason is structural. In a mixture experiment only the target domain is upsampled; the generic domain keeps supplying fresh tokens. The four-epoch result was derived under whole-corpus repetition, where every domain repeats together. The two numbers are not in conflict, because the premises differ.</p>
+<figure>
+<svg viewBox="0 0 720 214" role="img" aria-label="Two repetition regimes">
+  <defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5b5b5b"/></marker></defs>
+  <text x="8" y="20" class="t-t">A · single-source, whole-corpus repetition</text>
+  <rect x="8" y="30" width="690" height="32" rx="3" class="bx-g"/><text x="353" y="51" text-anchor="middle" class="t-s">pass 1 · A B C D E F G H</text>
+  <rect x="8" y="66" width="690" height="32" rx="3" class="bx-g"/><text x="353" y="87" text-anchor="middle" class="t-s">pass 4 · A B C D E F G H · all domains repeat together → ~4 epochs</text>
+  <line x1="8" y1="112" x2="710" y2="112" stroke="#e2e2df" stroke-width="1"/>
+  <text x="8" y="136" class="t-t">B · mixture, only the target domain repeats</text>
+  <rect x="8" y="146" width="336" height="40" rx="3" class="bx-b"/><text x="176" y="164" text-anchor="middle" class="t-b">generic domain</text><text x="176" y="180" text-anchor="middle" class="t-s">fresh tokens, never repeated</text>
+  <rect x="356" y="146" width="342" height="40" rx="3" class="bx-y"/><text x="527" y="164" text-anchor="middle" class="t-b">target domain</text><text x="527" y="180" text-anchor="middle" class="t-s">15–20 repetitions of the same high-quality text</text>
+  <text x="360" y="206" text-anchor="middle" class="t-s">same word "repetition", different physical setup</text>
+</svg>
+<figcaption>Two repetition regimes. The four-epoch result and the fifteen-to-twenty result are derived under different assumptions about which domains repeat. (Image source: original diagram based on <a href="https://arxiv.org/abs/2305.16264">Muennighoff et al. 2023</a> and <a href="https://arxiv.org/abs/2605.12715">Sedova et al. 2026</a>).</figcaption>
+</figure>
 
-<p>Weighted <span class="math">R²</span> is reported as 0.95 for German, 0.88 for math and 0.71 for quality filtering; the last is the weakest fit, not a global goodness-of-fit.</p>
+<p>Weighted <math><msup><mi>R</mi><mn>2</mn></msup></math> is 0.95 for German, 0.88 for math and 0.71 for quality filtering; the last is the weakest fit, not a global goodness-of-fit.</p>
 
 <h3 id="mismatch">Repetition Mismatch</h3>
 
-<p><strong>Repetition Mismatch</strong> (<a href="https://arxiv.org/abs/2606.07597">Zhou et al. 2026</a>) defines the reason small proxy experiments fail to extrapolate: different mixtures imply different repetition counts per domain, so the repetition rate drifts with the proxy budget. With repetition-controlled subsampling, one sixteenth of the proxy budget recovers a near-optimal mixture.</p>
+<p><a href="https://arxiv.org/abs/2606.07597">Zhou et al.</a> (2026) name the reason small proxy experiments fail to extrapolate. Different mixtures imply different repetition counts per domain, so the repetition rate drifts with the proxy budget. With repetition-controlled subsampling, one sixteenth of the proxy budget recovers a near-optimal mixture: error 0.05 against 0.75 for the uncontrolled setup, which needs 44%–94% of the full budget to reach comparable accuracy.</p>
 
-<pre><code>757M target, mixture error
-  repetition-controlled, 1/16 budget     0.05
-  uncontrolled                          0.75
-  uncontrolled, comparable accuracy     44%–94% of full budget</code></pre>
+<figure>
+<svg viewBox="0 0 720 182" role="img" aria-label="Repetition-controlled proxy budget comparison">
+  <text x="8" y="20" class="t-t">757M target · mixture error against the best mixture</text>
+  <line x1="8" y1="32" x2="710" y2="32" stroke="#e2e2df" stroke-width="1"/>
+
+  <rect x="8" y="42" width="330" height="36" rx="3" class="bx-g"/>
+  <text x="20" y="65" class="t-s">controlled · 1/16 budget · error 0.05</text>
+  <rect x="8" y="88" width="560" height="36" rx="3" class="bx-y"/>
+  <text x="20" y="111" class="t-s">uncontrolled · error 0.75</text>
+
+  <line x1="8" y1="136" x2="710" y2="136" stroke="#e2e2df" stroke-width="1"/>
+  <text x="8" y="158" class="t-s">uncontrolled needs 44%–94% of the full budget to reach comparable accuracy</text>
+  <text x="360" y="178" text-anchor="middle" class="t-s">bar length encodes proxy cost, not error magnitude</text>
+</svg>
+<figcaption>Repetition-controlled subsampling at one sixteenth of the proxy budget. The uncontrolled comparison needs most of the full budget to reach comparable accuracy. (Image source: original diagram based on <a href="https://arxiv.org/abs/2606.07597">Zhou et al. 2026</a>).</figcaption>
+</figure>
+
+<p>The paper also reports that repetition control hurts at 30M parameters, and that the optimal repetition count depends on scale — roughly 5 at 757M to 1.17B, roughly 24 at 30M.</p>
 
 <figure>
 <svg viewBox="0 0 720 202" role="img" aria-label="Optimal repetition depends on model scale">
@@ -512,65 +585,102 @@ R_D* ≈ 15.39   R_N* ≈ 5.31</code></pre>
 <figcaption>Optimal repetition changes with model scale, so a proxy trained at a different repetition rate ranks mixtures differently. (Image source: original diagram based on <a href="https://arxiv.org/abs/2606.07597">Zhou et al. 2026</a>).</figcaption>
 </figure>
 
-<p>The paper also reports that repetition control hurts at 30M parameters, and that the optimal repetition count depends on scale — roughly 5 at 757M to 1.17B, roughly 24 at 30M. The authors state that this does not refute Muennighoff et al.; it shows that the threshold is a function of model scale.</p>
+<p>The authors are explicit that this does not refute Muennighoff et al.; it shows the threshold is a function of model scale. I think this is the single most useful result in the reading set, because it converts an unexplained extrapolation failure into a measurable one.</p>
 
 <h3 id="infolaw">Information Scaling Laws</h3>
 
-<p><strong>InfoLaw</strong> (<a href="https://arxiv.org/abs/2605.02364">Liu et al. 2026</a>) defines a single variable that combines quality density and repetition decay, then fits <span class="math">L = α · info^−β</span>. Its 27 fitting runs span 252M to 1.2B parameters; held-out runs span 1.5B to 7B, including 7B on 425B tokens, with mean loss error 0.15% and maximum 0.96%.</p>
-
-<p>The high-quality top-5% bucket has an optimal repetition around 16×, numerically close to 15–20× from Sedova et al. The two papers appeared in the same month, address the same question, and do not cite each other. I do not know whether that is a shared mechanism or a coincidence.</p>
+<p><a href="https://arxiv.org/abs/2605.02364">InfoLaw</a> (Liu et al. 2026) folds quality density and repetition decay into one variable, then fits <math><mi>L</mi><mo>=</mo><mi>α</mi><mo>·</mo><msup><mi>info</mi><mrow><mo>−</mo><mi>β</mi></mrow></msup></math>. Its 27 fitting runs span 252M to 1.2B parameters; held-out runs span 1.5B to 7B, including 7B on 425B tokens, with mean loss error 0.15% and maximum 0.96%.</p>
 
 <figure>
-<svg viewBox="0 0 720 214" role="img" aria-label="Two repetition regimes">
-  <defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5b5b5b"/></marker></defs>
-  <text x="8" y="20" class="t-t">A · single-source, whole-corpus repetition</text>
-  <rect x="8" y="30" width="690" height="32" rx="3" class="bx-g"/><text x="353" y="51" text-anchor="middle" class="t-s">pass 1 · A B C D E F G H</text>
-  <rect x="8" y="66" width="690" height="32" rx="3" class="bx-g"/><text x="353" y="87" text-anchor="middle" class="t-s">pass 4 · A B C D E F G H · all domains repeat together → ~4 epochs</text>
-  <line x1="8" y1="112" x2="710" y2="112" stroke="#e2e2df" stroke-width="1"/>
-  <text x="8" y="136" class="t-t">B · mixture, only the target domain repeats</text>
-  <rect x="8" y="146" width="336" height="40" rx="3" class="bx-b"/><text x="176" y="164" text-anchor="middle" class="t-b">generic domain</text><text x="176" y="180" text-anchor="middle" class="t-s">fresh tokens, never repeated</text>
-  <rect x="356" y="146" width="342" height="40" rx="3" class="bx-y"/><text x="527" y="164" text-anchor="middle" class="t-b">target domain</text><text x="527" y="180" text-anchor="middle" class="t-s">15–20 repetitions of the same high-quality text</text>
-  <text x="360" y="206" text-anchor="middle" class="t-s">same word "repetition", different physical setup</text>
+<svg viewBox="0 0 720 206" role="img" aria-label="Quality density and repetition decay combine into one information variable">
+  <defs><marker id="ari" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5b5b5b"/></marker></defs>
+  <text x="8" y="20" class="t-t">InfoLaw · two effects folded into one variable</text>
+  <rect x="8" y="40" width="176" height="40" rx="3" class="bx-b"/>
+  <text x="96" y="65" text-anchor="middle" class="t-b">quality density</text>
+  <rect x="8" y="98" width="176" height="40" rx="3" class="bx-y"/>
+  <text x="96" y="123" text-anchor="middle" class="t-b">repetition decay</text>
+  <line x1="186" y1="60" x2="222" y2="88" class="ln" marker-end="url(#ari)"/>
+  <line x1="186" y1="118" x2="222" y2="92" class="ln" marker-end="url(#ari)"/>
+  <rect x="226" y="70" width="112" height="40" rx="3" class="bx-g"/>
+  <text x="282" y="95" text-anchor="middle" class="t-b">info</text>
+  <line x1="340" y1="90" x2="366" y2="90" class="ln" marker-end="url(#ari)"/>
+
+  <rect x="370" y="32" width="338" height="132" rx="3" class="bx-w"/>
+  <path d="M396,52 L396,146 L690,146" class="ln"/>
+  <path d="M396,62 C450,108 520,134 688,140" class="ln"/>
+  <text x="520" y="48" text-anchor="middle" class="t-s">a power law in info</text>
+  <text x="540" y="158" text-anchor="middle" class="t-s">info →</text>
+
+  <text x="8" y="170" class="t-s">held-out runs span 1.5B–7B</text>
+  <text x="8" y="192" class="t-s">mean loss error 0.15% · maximum 0.96%</text>
 </svg>
-<figcaption>Two repetition regimes. The four-epoch result and the fifteen-to-twenty result are derived under different assumptions about which domains repeat. (Image source: original diagram based on <a href="https://arxiv.org/abs/2305.16264">Muennighoff et al. 2023</a> and <a href="https://arxiv.org/abs/2605.12715">Sedova et al. 2026</a>).</figcaption>
+<figcaption>InfoLaw combines quality density and repetition decay into a single information variable, then fits a power law against loss. (Image source: original diagram based on <a href="https://arxiv.org/abs/2605.02364">Liu et al. 2026</a>).</figcaption>
 </figure>
+
+<p>The high-quality top-5% bucket has an optimal repetition around 16×, numerically close to 15–20× from Sedova et al. The two papers appeared in the same month, address the same question, and do not cite each other. I do not know whether that is one mechanism or a coincidence.</p>
 
 <h2 id="component-three">Component Three: Dynamic Mixture Scheduling</h2>
 
-<p>If the best mixture depends on what the model has already learned, a single vector is the wrong object. Dynamic methods replace <span class="math">α</span> with a trajectory <span class="math">α(t)</span>.</p>
+<p>If the best mixture depends on what the model has already learned, one vector is the wrong object. Dynamic methods replace <math><mi>α</mi></math> with a trajectory <math><mi>α</mi><mo>(</mo><mi>t</mi><mo>)</mo></math>, and the interesting question shifts from "which α" to "what signal updates α".</p>
 
 <h3 id="curriculum">Curriculum and Skills</h3>
 
-<p><strong>Curriculum Learning</strong> (<a href="https://doi.org/10.1145/1553374.1553380">Bengio et al. 2009</a>) defines training as a continuation method over a monotone family of sample weights <span class="math">W_λ(z)</span>: start with easy examples and move toward the full target distribution. It is a sample-level ordering, not a domain-level weighting.</p>
+<p><a href="https://doi.org/10.1145/1553374.1553380">Curriculum Learning</a> (Bengio et al. 2009) formulates training as a continuation method over a monotone family of sample weights <math><msub><mi>W</mi><mi>λ</mi></msub><mo>(</mo><mi>z</mi><mo>)</mo></math>: start with easy examples and move toward the full target distribution. It orders samples, not domains. <a href="https://arxiv.org/abs/2307.14430">Skill-it!</a> (Chen et al. 2023) points out that this handles sample order but not skill dependencies, and instead builds a skills graph and updates the sampling distribution with online mirror descent.</p>
 
-<p><strong>Skill-it!</strong> (<a href="https://arxiv.org/abs/2307.14430">Chen et al. 2023</a>) defines a skills graph and updates the sampling distribution with online mirror descent. It notes explicitly that curriculum learning handles sample order but not skill dependencies. On a synthetic LEGO task it reports a 35.8-point gain over random sampling, and 1B tokens at 64.4 beats uniform sampling with 3B tokens at 64.3.</p>
+<figure>
+<svg viewBox="0 0 720 200" role="img" aria-label="A skills graph determines the sampling order">
+  <defs><marker id="ars" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5b5b5b"/></marker></defs>
+  <text x="8" y="20" class="t-t">Skill-it! · sampling follows skill dependencies</text>
+  <circle cx="80" cy="80" r="26" class="bx-w"/>
+  <text x="80" y="85" text-anchor="middle" class="t-b">S1</text>
+  <circle cx="200" cy="52" r="26" class="bx-b"/>
+  <text x="200" y="57" text-anchor="middle" class="t-b">S2</text>
+  <circle cx="200" cy="120" r="26" class="bx-b"/>
+  <text x="200" y="125" text-anchor="middle" class="t-b">S3</text>
+  <circle cx="330" cy="86" r="26" class="bx-g"/>
+  <text x="330" y="91" text-anchor="middle" class="t-b">S4</text>
+  <circle cx="450" cy="86" r="26" class="bx-p"/>
+  <text x="450" y="91" text-anchor="middle" class="t-b">S5</text>
+  <line x1="106" y1="70" x2="172" y2="56" class="ln" marker-end="url(#ars)"/>
+  <line x1="106" y1="92" x2="172" y2="116" class="ln" marker-end="url(#ars)"/>
+  <line x1="226" y1="56" x2="304" y2="78" class="ln" marker-end="url(#ars)"/>
+  <line x1="226" y1="116" x2="304" y2="94" class="ln" marker-end="url(#ars)"/>
+  <line x1="356" y1="86" x2="422" y2="86" class="ln" marker-end="url(#ars)"/>
+  <path d="M450,112 L450,146 L80,146 L80,108" class="ln-d"/>
+  <text x="265" y="166" text-anchor="middle" class="t-s">online mirror descent updates the sampling distribution</text>
+
+  <line x1="500" y1="30" x2="500" y2="172" stroke="#e2e2df" stroke-width="1"/>
+  <text x="516" y="52" class="t-b">curriculum learning</text>
+  <text x="516" y="74" class="t-s">orders samples by difficulty</text>
+  <text x="516" y="106" class="t-b">skills graph</text>
+  <text x="516" y="128" class="t-s">orders domains by dependency</text>
+  <text x="516" y="160" class="t-s">the second is the claim</text>
+</svg>
+<figcaption>A skills graph orders which skills to sample next, rather than ordering individual examples by difficulty. (Image source: original diagram based on <a href="https://arxiv.org/abs/2307.14430">Chen et al. 2023</a>).</figcaption>
+</figure>
+
+<p>On a synthetic LEGO task it reports a 35.8-point gain over random sampling, and 1B tokens at 64.4 beats uniform sampling with 3B tokens at 64.3 — a nice result, though it is a synthetic task.</p>
 
 <h3 id="online">Online Reweighting</h3>
 
-<p><strong>DoGE</strong> (<a href="https://arxiv.org/abs/2310.15393">Fan et al. 2024</a>) defines domain usefulness as a gradient inner product, <span class="math">W_j = ⟨∇l_j, Σ_i ∇l_i⟩</span>, and updates weights with exponentiated gradient ascent. It needs one proxy model and 10k proxy steps, against two models and 50k steps for DoReMi — 5× fewer tokens and 10× fewer operations.</p>
+<p><a href="https://arxiv.org/abs/2310.15393">DoGE</a> (Fan et al. 2024) defines domain usefulness as a gradient inner product, <math><msub><mi>W</mi><mi>j</mi></msub><mo>=</mo><mo>⟨</mo><mo>∇</mo><msub><mi>l</mi><mi>j</mi></msub><mo>,</mo><munder><mo>∑</mo><mi>i</mi></munder><mo>∇</mo><msub><mi>l</mi><mi>i</mi></msub><mo>⟩</mo></math>, and updates weights with exponentiated gradient ascent. It needs one proxy model and 10k proxy steps, against two models and 50k steps for DoReMi: 5× fewer tokens and 10× fewer operations.</p>
 
-<p><strong>RegMix-D</strong> (<a href="https://arxiv.org/abs/2606.18663">Zhao et al. 2026</a>) defines a schedule predictor over proxy loss trajectories instead of final losses. Its online variant with 128 proxies scores 48.44, above RegMix with 512 proxies at 47.41, for 0.37% extra cost. The result comes from a single 1B run on 25B Pile tokens with one seed, so it should be read as a proof of concept.</p>
+<p><a href="https://arxiv.org/abs/2606.18663">RegMix-D</a> (Zhao et al. 2026) predicts a schedule from proxy loss trajectories instead of final losses. Its online variant with 128 proxies scores 48.44, above RegMix with 512 proxies at 47.41, for 0.37% extra cost. The result comes from a single 1B run on 25B Pile tokens with one seed, so I would read it as a proof of concept.</p>
 
 <h3 id="unified">A Unified Linear Mixing Objective</h3>
 
-<p><strong>Aioli</strong> (<a href="https://arxiv.org/abs/2411.05735">Chen et al. 2025</a>) defines a linear mixing objective that recovers several earlier methods as special cases of one update rule:</p>
+<p><a href="https://arxiv.org/abs/2411.05735">Aioli</a> (Chen et al. 2025) writes a linear mixing objective that recovers several earlier methods as special cases of one update rule,</p>
 
-<pre><code>p_j^(t+1) ∝ p_j^t · exp( η · Σ_i b_i^t · A_ij^t )</code></pre>
+<math display="block"><msubsup><mi>p</mi><mi>j</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msubsup><mo>∝</mo><msubsup><mi>p</mi><mi>j</mi><mi>t</mi></msubsup><mi mathvariant="normal">exp</mi><mo>(</mo><mi>η</mi><munder><mo>∑</mo><mi>i</mi></munder><msubsup><mi>b</mi><mi>i</mi><mi>t</mi></msubsup><msubsup><mi>A</mi><mrow><mi>i</mi><mi>j</mi></mrow><mi>t</mi></msubsup><mo>)</mo></math>
 
-<p>The methods differ only in how <span class="math">A^t</span> is set:</p>
-
-<ul>
-  <li><strong>Data Mixing Laws</strong>: <span class="math">σ = exp</span>, <span class="math">T = 1</span>; a static special case.</li>
-  <li><strong>Skill-it!</strong>: current loss multiplied by a static skills graph.</li>
-  <li><strong>DoReMi</strong>: diagonal matrix, with <span class="math">A_ii^t = min{excess train loss, 0}</span>.</li>
-  <li><strong>DoGE</strong>: inner products of validation and training gradients.</li>
-</ul>
+<p>where <math><msup><mi>A</mi><mi>t</mi></msup></math> is the only thing the methods disagree about.</p>
 
 <figure>
 <svg viewBox="0 0 720 202" role="img" aria-label="Four methods as four settings of A^t">
   <text x="8" y="20" class="t-t">One update rule, four settings of Aᵗ</text>
   <rect x="120" y="30" width="480" height="40" rx="3" class="bx-y"/>
-  <text x="360" y="55" text-anchor="middle" class="t-b">p^(t+1) ∝ p^t · exp(η · Σ bᵢ · Aᵢⱼᵗ)</text>
+  <text x="360" y="48" text-anchor="middle" class="t-b">one shared update rule</text>
+  <text x="360" y="65" text-anchor="middle" class="t-s">the methods differ only in Aᵗ</text>
   <line x1="360" y1="70" x2="360" y2="86" class="ln"/>
   <line x1="93" y1="86" x2="627" y2="86" class="ln"/>
   <line x1="93" y1="86" x2="93" y2="100" class="ln"/>
@@ -595,7 +705,14 @@ R_D* ≈ 15.39   R_N* ≈ 5.31</code></pre>
 <figcaption>Aioli's linear mixing objective recovers four earlier methods as different choices of the matrix Aᵗ. (Image source: original diagram based on <a href="https://arxiv.org/abs/2411.05735">Chen et al. 2025</a>).</figcaption>
 </figure>
 
-<p>The diagnostic is the interesting part. The parameterization itself fits well, with <span class="math">R²</span> of 0.991 for the log-linear case and 0.947 for the linear dynamic case; the deviation between estimated and optimal <span class="math">A^t</span> correlates with performance at <span class="math">R²</span> = 0.491. The authors conclude that the error lies in the parameter values, not in the functional form. Aioli wins 6 of 6 settings by 0.274 on average, and up to 12.012 in data-restricted settings.</p>
+<ul>
+  <li><strong>Data Mixing Laws</strong>: <math><mi>σ</mi><mo>=</mo><mi mathvariant="normal">exp</mi></math>, <math><mi>T</mi><mo>=</mo><mn>1</mn></math>; a static special case.</li>
+  <li><strong>Skill-it!</strong>: current loss multiplied by a static skills graph.</li>
+  <li><strong>DoReMi</strong>: a diagonal matrix, with the clipped excess training loss on the diagonal.</li>
+  <li><strong>DoGE</strong>: inner products of validation and training gradients.</li>
+</ul>
+
+<p>The diagnostic is the more interesting part. The parameterization itself fits well (<math><msup><mi>R</mi><mn>2</mn></msup></math> of 0.991 for the log-linear case and 0.947 for the linear dynamic case), while the deviation between estimated and optimal <math><msup><mi>A</mi><mi>t</mi></msup></math> correlates with performance at <math><msup><mi>R</mi><mn>2</mn></msup><mo>=</mo><mn>0.491</mn></math>. The authors conclude the error lies in the parameter values, not the functional form. Aioli wins 6 of 6 settings by 0.274 on average, and up to 12.012 in data-restricted settings.</p>
 
 <figure>
 <svg viewBox="0 0 720 220" role="img" aria-label="Three shapes of alpha over training time">
@@ -628,11 +745,11 @@ R_D* ≈ 15.39   R_N* ≈ 5.31</code></pre>
 
 <h3 id="bilevel">Bi-level Optimization and Its Boundary</h3>
 
-<p><strong>TANDEM</strong> (<a href="https://arxiv.org/abs/2606.04401">Wang et al. 2025</a>) defines mixture selection as a bi-level problem: an outer loop minimizes validation loss, an inner loop trains the model. A Lagrangian penalty converts it to a single-level objective, and a pair of synchronized twin networks estimates a per-domain loss difference <span class="math">Δ</span> that drives the weight update, with an <span class="math">O(T^−1/4)</span> first-order convergence guarantee.</p>
+<p><a href="https://arxiv.org/abs/2606.04401">TANDEM</a> (Wang et al. 2025) formulates mixture selection as a bi-level problem: an outer loop minimizes validation loss while an inner loop trains the model. A Lagrangian penalty converts it to a single-level objective, and a pair of synchronized twin networks estimates a per-domain loss difference <math><mi mathvariant="normal">Δ</mi></math> that drives the weight update, with an <math><mi>O</mi><mo>(</mo><msup><mi>T</mi><mrow><mo>−</mo><mn>1</mn><mo>/</mo><mn>4</mn></mrow></msup><mo>)</mo></math> first-order convergence guarantee.</p>
 
-<p>Its own table unifies two earlier methods: DoReMi is TANDEM with a static reference model, and DoGE is TANDEM with a single probing step. In data-restricted experiments its average test perplexity is 28.07, against 31.53 for uniform, 29.24 for Skill-it!, 30.10 for DoGE and 30.67 for Aioli.</p>
+<p>Its own table unifies two earlier methods: DoReMi is TANDEM with a static reference model, DoGE is TANDEM with a single probing step. In data-restricted experiments its average test perplexity is 28.07, against 31.53 for uniform, 29.24 for Skill-it!, 30.10 for DoGE and 30.67 for Aioli.</p>
 
-<p>Proposition 1 is the more durable result. When data is abundant and the generalization gap goes to zero, uniform sampling is already an effective solution to the bi-level problem — there is little room for mixture optimization. The data-abundant experiments agree: 25.43 against 25.74 for uniform, nearly a tie. Together with Aioli's evaluation result, this narrows the useful regime of mixture optimization to data-restricted settings with a defined target domain and a controlled repetition rate.</p>
+<p>Proposition 1 is the more durable result. When data is abundant and the generalization gap goes to zero, uniform sampling is already an effective solution to the bi-level problem — there is little room for mixture optimization. The data-abundant experiments agree: 25.43 against 25.74 for uniform, nearly a tie. Together with Aioli's evaluation result, this narrows the useful regime to data-restricted settings with a defined target domain and a controlled repetition rate.</p>
 
 <figure>
 <svg viewBox="0 0 720 210" role="img" aria-label="One shared premise split into three tested assumptions">
@@ -664,42 +781,63 @@ R_D* ≈ 15.39   R_N* ≈ 5.31</code></pre>
 
 <h2 id="case-studies">Case Studies</h2>
 
-<p>Three end-to-end setups make the components visible at once. I pick these because their numbers are reported in a form that can be compared within the paper, which is not the same as being comparable across papers.</p>
+<p>Three end-to-end setups make the components visible at once. I pick these because their numbers are reported in a form that can be compared <em>within</em> the paper, which is not the same as being comparable across papers.</p>
+
+<figure>
+<svg viewBox="0 0 720 208" role="img" aria-label="Three end-to-end case studies and their corpora">
+  <defs><marker id="arc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5b5b5b"/></marker></defs>
+  <text x="8" y="20" class="t-t">Three end-to-end setups</text>
+  <text x="8" y="46" class="t-s">corpus</text>
+  <text x="286" y="46" class="t-s">search</text>
+  <text x="520" y="46" class="t-s">final model</text>
+
+  <rect x="8" y="56" width="244" height="38" rx="3" class="bx-b"/>
+  <text x="20" y="80" class="t-b">The Pile · 22 domains</text>
+  <line x1="254" y1="75" x2="280" y2="75" class="ln" marker-end="url(#arc)"/>
+  <rect x="284" y="56" width="212" height="38" rx="3" class="bx-w"/>
+  <text x="296" y="80" class="t-b">512 Dirichlet proxies</text>
+  <line x1="498" y1="75" x2="516" y2="75" class="ln" marker-end="url(#arc)"/>
+  <rect x="520" y="56" width="188" height="38" rx="3" class="bx-g"/>
+  <text x="532" y="80" class="t-b">1B · 25B tokens</text>
+
+  <rect x="8" y="106" width="244" height="38" rx="3" class="bx-y"/>
+  <text x="20" y="130" class="t-b">RefinedWeb · 570B tokens</text>
+  <line x1="254" y1="125" x2="280" y2="125" class="ln" marker-end="url(#arc)"/>
+  <rect x="284" y="106" width="212" height="38" rx="3" class="bx-w"/>
+  <text x="296" y="130" class="t-b">3000 vectors · LightGBM</text>
+  <line x1="498" y1="125" x2="516" y2="125" class="ln" marker-end="url(#arc)"/>
+  <rect x="520" y="106" width="188" height="38" rx="3" class="bx-g"/>
+  <text x="532" y="130" class="t-b">530M · 500B tokens</text>
+
+  <rect x="8" y="156" width="244" height="38" rx="3" class="bx-p"/>
+  <text x="20" y="180" class="t-b">SlimPajama-DC · 7 domains</text>
+  <line x1="254" y1="175" x2="280" y2="175" class="ln" marker-end="url(#arc)"/>
+  <rect x="284" y="156" width="212" height="38" rx="3" class="bx-w"/>
+  <text x="296" y="180" class="t-b">twin networks · Δ</text>
+  <line x1="498" y1="175" x2="516" y2="175" class="ln" marker-end="url(#arc)"/>
+  <rect x="520" y="156" width="188" height="38" rx="3" class="bx-g"/>
+  <text x="532" y="180" class="t-b">160M–1B · 3B appendix</text>
+</svg>
+<figcaption>Three end-to-end setups, each with a different corpus, search procedure and final model scale. Their numbers are comparable within a paper, not across papers. (Image source: original diagram based on <a href="https://arxiv.org/abs/2101.00027">Gao et al. 2020</a>, <a href="https://arxiv.org/abs/2306.01116">Penedo et al. 2023</a> and <a href="https://arxiv.org/abs/2309.10818">Shen et al. 2023</a>).</figcaption>
+</figure>
 
 <h3 id="case-regmix">RegMix on The Pile</h3>
 
-<p><strong>The Pile</strong> (<a href="https://arxiv.org/abs/2101.00027">Gao et al. 2020</a>) defines the domain substrate: 22 subsets, 825.18 GiB raw, 1254.20 GiB after upsampling, with Pile-CC at 18.11% and Wikipedia sampled three times. RegMix takes this table as given, samples Dirichlet mixtures, trains 512 proxies, and fits the regressor against Pile-CC validation loss.</p>
+<p><a href="https://arxiv.org/abs/2101.00027">The Pile</a> (Gao et al. 2020) is the domain substrate: 22 subsets, 825.18 GiB raw, 1254.20 GiB after upsampling, with Pile-CC at 18.11% and Wikipedia sampled three times. RegMix takes this table as given, samples Dirichlet mixtures, trains 512 proxies, and fits the regressor against Pile-CC validation loss.</p>
 
 <p>The case is instructive because of what is not verified. A 7B run is reported, but the claim that mixture rankings survive scaling is checked only to 1B. Everything above that rests on the transfer assumption drawn in the first figure.</p>
 
 <h3 id="case-quadmix">QuaDMix on RefinedWeb</h3>
 
-<p><strong>RefinedWeb</strong> (<a href="https://arxiv.org/abs/2306.01116">Penedo et al. 2023</a>) defines a web-only corpus built by aggressive filtering and deduplication: about 5T tokens in total, 600B released, with nearly 90% of documents removed and filtering and deduplication each removing roughly half. QuaDMix uses more than 570B tokens of it as its sampling pool.</p>
+<p><a href="https://arxiv.org/abs/2306.01116">RefinedWeb</a> (Penedo et al. 2023) is a web-only corpus built by aggressive filtering and deduplication: about 5T tokens in total, 600B released, with nearly 90% of documents removed. QuaDMix uses more than 570B tokens of it as its sampling pool.</p>
 
-<p>Its nine-task average is 39.5, against 33.6 for RegMix, 37.4 for FineWeb-Edu and 32.3 for random selection. The final model is 530M parameters trained on 500B tokens. One number in the third-party summaries of this paper — a claimed 1.2B and 7B parameter experiment — does not appear in the v2 PDF; 570B is a token count, not a parameter count. QuaDMix and InfoLaw are consecutive works from the same team, and InfoLaw states that its quality scoring follows Liu et al. 2025.</p>
+<p>Its nine-task average is 39.5, against 33.6 for RegMix, 37.4 for FineWeb-Edu and 32.3 for random selection. The final model is 530M parameters trained on 500B tokens. One number in third-party summaries of this paper — a claimed 1.2B and 7B parameter experiment — does not appear in the v2 PDF; 570B is a token count, not a parameter count. QuaDMix and InfoLaw are consecutive works from the same team, and InfoLaw states that its quality scoring follows Liu et al. 2025.</p>
 
 <h3 id="case-tandem">TANDEM on SlimPajama</h3>
 
-<p><strong>SlimPajama-DC</strong> (<a href="https://arxiv.org/abs/2309.10818">Shen et al. 2023</a>) defines a 627B-token, seven-domain corpus obtained by global MinHashLSH deduplication of the 1.2T-token RedPajama set. Each of its DC-1 to DC-7 configurations trains on a fixed 330B tokens. Aioli and TANDEM use a 6B sampled subset of it.</p>
+<p><a href="https://arxiv.org/abs/2309.10818">SlimPajama-DC</a> (Shen et al. 2023) is a 627B-token, seven-domain corpus obtained by global MinHashLSH deduplication of the 1.2T-token RedPajama set. Each of its DC-1 to DC-7 configurations trains on a fixed 330B tokens. Aioli and TANDEM use a 6B sampled subset of it.</p>
 
 <p>TANDEM's twin networks probe domain-level loss differences on this seven-dimensional simplex at 160M, 410M and 1B, with a 3B run in the appendix. The contrast between its data-restricted and data-abundant tables is the clearest empirical statement in this literature of when mixture optimization has room to help.</p>
-
-<figure>
-<svg viewBox="0 0 720 182" role="img" aria-label="Repetition-controlled proxy budget comparison">
-  <text x="8" y="20" class="t-t">757M target · mixture error against the best mixture</text>
-  <line x1="8" y1="32" x2="710" y2="32" stroke="#e2e2df" stroke-width="1"/>
-
-  <rect x="8" y="42" width="330" height="36" rx="3" class="bx-g"/>
-  <text x="20" y="65" class="t-s">controlled · 1/16 budget · error 0.05</text>
-  <rect x="8" y="88" width="560" height="36" rx="3" class="bx-y"/>
-  <text x="20" y="111" class="t-s">uncontrolled · error 0.75</text>
-
-  <line x1="8" y1="136" x2="710" y2="136" stroke="#e2e2df" stroke-width="1"/>
-  <text x="8" y="158" class="t-s">uncontrolled needs 44%–94% of the full budget to reach comparable accuracy</text>
-  <text x="360" y="178" text-anchor="middle" class="t-s">bar length encodes proxy cost, not error magnitude</text>
-</svg>
-<figcaption>Repetition-controlled subsampling at one sixteenth of the proxy budget. The uncontrolled comparison needs most of the full budget to reach comparable accuracy. (Image source: original diagram based on <a href="https://arxiv.org/abs/2606.07597">Zhou et al. 2026</a>).</figcaption>
-</figure>
 
 <h3 id="case-poc">Proof-of-Concept Examples</h3>
 
@@ -714,14 +852,50 @@ R_D* ≈ 15.39   R_N* ≈ 5.31</code></pre>
 <p>After going through the components and case studies above, I start to see a few common limitations:</p>
 
 <ul>
-  <li><strong>Metrics are not interchangeable.</strong> Average downstream accuracy, average test perplexity and target-domain held-out loss are different rulers. Aioli's 0.529 correlation, in the wrong direction, means a claim that one method beats another is incomplete until the metric is named. DoGE reports both average perplexity and six-task few-shot accuracy for this reason.</li>
+  <li><strong>Metrics are not interchangeable.</strong> Average downstream accuracy, average test perplexity and target-domain held-out loss are different rulers. Aioli's 0.529 correlation, in the wrong direction, means a claim that one method beats another is incomplete until the metric is named.</li>
   <li><strong>Proxy extrapolation is the bottleneck.</strong> The mixture law interpolates over a bounded simplex; its ability to say anything about a larger model comes entirely from the nested step and size laws. Repetition Mismatch shows that this transfer can fail for a measurable reason, which is more useful than an unexplained failure but not a guarantee.</li>
-  <li><strong>Scale evidence is thin.</strong> RegMix trains at 7B but verifies rank invariance only to 1B. InfoLaw has real 1.5B–7B held-out runs, including 7B on 425B tokens, but it validates loss prediction accuracy, not optimality of the returned mixture, and the 7B point is an extrapolation target outside the fitting range. TANDEM reaches 3B and QuaDMix 530M. I did not find a controlled sweep of multiple mixtures at or above 7B.</li>
+  <li><strong>Scale evidence is thin.</strong> RegMix trains at 7B but verifies rank invariance only to 1B. InfoLaw has real 1.5B–7B held-out runs, but it validates loss prediction accuracy, not optimality of the returned mixture. TANDEM reaches 3B and QuaDMix 530M. I did not find a controlled sweep of multiple mixtures at or above 7B.</li>
   <li><strong>A shared premise is untested.</strong> Sedova et al. and Zhou et al. both assume the generic domain is unlimited and never repeats. If the generic corpus is itself constrained, both the 15–20 repetition result and the one-sixteenth-budget result may fail. None of the 29 papers runs an experiment where both sides are constrained.</li>
   <li><strong>Functional forms are guessed.</strong> The exponential mixture law is described by its authors as conjecture followed by verification. Aioli's diagnostic says the error is in parameter values rather than functional form, but that diagnostic is itself fitted on 160M-scale models. Neither result is a derivation.</li>
   <li><strong>Evidence strength is uneven.</strong> BiMix is still marked "Preprint. Under review" with no released code; RegMix-D is labelled "Work in progress" and reports a single seed; several 2026 papers report no code repository. Citing these alongside published and open-sourced ICLR, NeurIPS and ICML work without qualification is not careful.</li>
   <li><strong>Version and venue hygiene.</strong> TANDEM's arXiv identifier is 2606.04401, from June 2026, while the PDF footer and the official poster place it at NeurIPS 2025. DataComp-LM's v4 is dated 2025 but the venue is NeurIPS 2024. The evaluation harness changes both title and DOI between versions. Numbers also drift: a third-party summary of QuaDMix reports 1.2B and 7B experiments that the PDF does not contain.</li>
 </ul>
+
+<figure>
+<svg viewBox="0 0 720 220" role="img" aria-label="Model scales at which mixture methods were actually verified">
+  <text x="8" y="20" class="t-t">How far the scale evidence actually reaches</text>
+  <line x1="120" y1="42" x2="690" y2="42" class="ln"/>
+  <text x="120" y="34" class="t-s">100M</text>
+  <text x="255" y="34" class="t-s">530M</text>
+  <text x="360" y="34" class="t-s">1B</text>
+  <text x="480" y="34" class="t-s">3B</text>
+  <text x="610" y="34" class="t-s">7B</text>
+  <line x1="120" y1="38" x2="120" y2="176" class="ln-d"/>
+  <line x1="255" y1="38" x2="255" y2="176" class="ln-d"/>
+  <line x1="360" y1="38" x2="360" y2="176" class="ln-d"/>
+  <line x1="480" y1="38" x2="480" y2="176" class="ln-d"/>
+  <line x1="610" y1="38" x2="610" y2="176" class="ln-d"/>
+
+  <text x="8" y="66" class="t-s">RegMix</text>
+  <line x1="120" y1="62" x2="360" y2="62" class="ln"/>
+  <line x1="360" y1="62" x2="610" y2="62" class="ln-d"/>
+  <text x="366" y="80" class="t-s">rank invariance only to 1B</text>
+
+  <text x="8" y="94" class="t-s">QuaDMix</text>
+  <line x1="120" y1="90" x2="255" y2="90" class="ln"/>
+
+  <text x="8" y="122" class="t-s">TANDEM</text>
+  <line x1="120" y1="118" x2="480" y2="118" class="ln"/>
+
+  <text x="8" y="150" class="t-s">InfoLaw</text>
+  <line x1="120" y1="146" x2="610" y2="146" class="ln"/>
+  <text x="400" y="164" class="t-s">held-out loss prediction, not mixture optimality</text>
+
+  <line x1="8" y1="180" x2="710" y2="180" stroke="#e2e2df" stroke-width="1"/>
+  <text x="8" y="204" class="t-s">dashed = reported run only · no controlled sweep of multiple mixtures at or above 7B</text>
+</svg>
+<figcaption>Scale coverage of the main papers. Real 7B runs exist, but they validate a run or a loss prediction rather than a comparison between mixtures. (Image source: original diagram based on the papers cited in this post).</figcaption>
+</figure>
 
 <div class="note">
 <strong>Open question I find most interesting.</strong> Sedova et al. report 15–20 repetitions and InfoLaw reports roughly 16 for its top-5% quality bucket, from independent fits on different corpora, in the same month, with no cross-citation. If that is one mechanism rather than a coincidence, quality density and repetition decay should be expressible in a single saturation constant that transfers across corpora. I have not seen that tested.
@@ -796,7 +970,7 @@ R_D* ≈ 15.39   R_N* ≈ 5.31</code></pre>
 2. Aioli: A Unified Optimization 帮我总结并下载这些所有文章</code></pre>
 
 <footer>
-<p>This post synthesizes twenty-nine papers read in PDF form. All figures are original inline SVG drawn with hairline strokes and low-saturation tints; no images, fonts, scripts, or stylesheets are loaded from external sources, so the file works offline as-is.</p>
+<p>This post synthesizes twenty-nine papers read in PDF form. All figures are original inline SVG drawn with hairline strokes and low-saturation tints, and all equations are native MathML; no images, fonts, scripts, or stylesheets are loaded from external sources, so the file works offline as-is.</p>
 <p>The survey conventions follow Lil’Log; the site’s visual template is reused unchanged. Not affiliated with or authored by Lilian Weng. <span class="tag">Last updated: November 29, 2026.</span></p>
 </footer>
 
