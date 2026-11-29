@@ -145,34 +145,39 @@ svg line[stroke]{stroke:var(--faint)}
 </header>
 
 <h1>Scaling Ladders and Train–Inference Drift</h1>
-<p class="meta">Date: November 29, 2026 &nbsp;|&nbsp; Estimated Reading Time: 28 min &nbsp;|&nbsp; Author: Yanzhe Liang</p>
+<p class="meta">Date: November 29, 2026 &nbsp;|&nbsp; Estimated Reading Time: 30 min &nbsp;|&nbsp; Author: Yanzhe Liang</p>
 
-<p>Predicting the behavior of a training run that has not started is a modest, mostly bookkeeping ambition. The instrument is a <em>scaling ladder</em>: a matrix of small pretraining runs that differ in parameter count and token budget, trained with one recipe and checked against runs that never entered the fit. It is not a law of nature. It is an experimental protocol, and its value depends almost entirely on how strictly the protocol is written down.</p>
+<p>Predicting a training run before it starts is a modest sort of engineering. The observation is simple in form: loss falls predictably as model size, data and compute grow, and a straight line on a log-log plot often describes it well. At its core the problem is how to spend a fixed compute budget between parameters and tokens.</p>
 
-<p>That it can work is no longer speculative. <a href="https://openathena.ai/blog/delphi/">Marin's Delphi study</a> fit a power law on seven IsoFLOP buckets between 3×10<sup>18</sup> and 3×10<sup>20</sup> FLOPs, then pre-registered a 10<sup>23</sup> FLOP run — roughly 300× past the largest fitted point — which landed within 0.2% of the prediction. A <a href="https://github.com/marin-community/marin/issues/8435">Marin hero-run issue</a> describes five rungs costing about 1% of a 100-day flagship run that produced not one number but an envelope over the whole training trajectory. And <a href="https://arxiv.org/abs/2412.04403">Ai2's model ladders</a> used sixteen models between 190M and 1.3B parameters to predict downstream accuracy on 7B and 13B targets, using under 1% of the two targets' combined compute.</p>
-
-<p>The harder question is what the ruler is actually measuring. A ladder measures variation across <em>scale</em> — across <span class="math">N</span> and <span class="math">D</span>, under a fixed recipe. A second, quite different measurement lives in <em>time</em>: a rollout is sampled by one version of a policy and consumed by another, and the discrepancy is not a fitting error. The two errors have different shapes, different fixes and different failure modes, yet both are routinely described as “the run did not behave as predicted”. This post separates them, using the primary sources I read while assembling a longer graphical field guide, and stating plainly where the evidence is second-hand.</p>
+<p>This predictability is useful because small runs are cheap. A common workflow fits a curve on a handful of small runs and extrapolates to a run that costs hundreds of times more. Two different things can break that extrapolation: the recipe may not travel across scale, and the policy may drift between sampling and updating. This post keeps them apart.</p>
 
 <nav class="toc">
   <div class="t">Table of Contents</div>
   <ul>
+    <li><a href="#overview">Overview: Two Rulers</a></li>
     <li><a href="#c1">Component One: The Ladder</a>
       <ul>
-        <li><a href="#rungs">Rungs, Variables, and a Holdout</a></li>
-        <li><a href="#accounting">What C ≈ 6ND Actually Counts</a></li>
-        <li><a href="#travel">Hyperparameters Must Travel</a></li>
+        <li><a href="#rungs">Rungs and Holdouts</a></li>
+        <li><a href="#variables">One Recipe, Three Classes of Variables</a></li>
+        <li><a href="#source">Source Scaling</a></li>
+        <li><a href="#accounting">Counting N</a></li>
+        <li><a href="#travel">Hyperparameters That Travel</a></li>
       </ul>
     </li>
     <li><a href="#c2">Component Two: The Law</a>
       <ul>
         <li><a href="#isoflop">IsoFLOP Profiles and the Frontier</a></li>
-        <li><a href="#beyond">Beyond the Fit: Over-Training, Inference, Data</a></li>
+        <li><a href="#allocation">Two Allocations of the Same Budget</a></li>
+        <li><a href="#beyond">Over-Training and Inference Cost</a></li>
         <li><a href="#reliable">How Reliable Is the Fit?</a></li>
+        <li><a href="#taskloss">From Loss to Accuracy</a></li>
+        <li><a href="#forms">Better Functional Forms</a></li>
       </ul>
     </li>
     <li><a href="#c3">Component Three: The Drift</a>
       <ul>
         <li><a href="#twoterms">Two Terms in One Importance Weight</a></li>
+        <li><a href="#shapes">A Trend and a Sawtooth</a></li>
         <li><a href="#reducible">Reducible and Irreducible</a></li>
         <li><a href="#tails">Tails, Not Means</a></li>
       </ul>
@@ -182,89 +187,194 @@ svg line[stroke]{stroke:var(--faint)}
         <li><a href="#delphi">Delphi: A Fit That Failed to Travel</a></li>
         <li><a href="#hero">A Hero Run and Its Envelope</a></li>
         <li><a href="#engram">Engram and the U-Shaped Budget</a></li>
-        <li><a href="#taskacc">Task Accuracy from a Tiny Ladder</a></li>
         <li><a href="#video">Video Diffusion: A Third Axis</a></li>
       </ul>
     </li>
-    <li><a href="#challenges">Challenges</a>
-      <ul>
-        <li><a href="#cannot">What the Ladder Cannot Tell You</a></li>
-        <li><a href="#sources">Source Boundaries</a></li>
-        <li><a href="#open">Open Questions</a></li>
-      </ul>
-    </li>
-    <li><a href="#takeaways">Takeaways</a></li>
+    <li><a href="#challenges">Challenges</a></li>
     <li><a href="#citation">Citation</a></li>
     <li><a href="#references">References</a></li>
   </ul>
 </nav>
 
-<h2 id="c1">Component One: The Ladder</h2>
+<h2 id="overview">Overview: Two Rulers</h2>
 
-<p><strong>Scaling ladder</strong> (<a href="https://jiaxuanzou0714.github.io/blog/2026/how-to-build-scientific-scaling-ladder/">Zou 2026</a>) is the practice of running a family of models that differ only in scale, then fitting a curve that is used to predict a larger run. The word <em>ladder</em> is doing real work: each rung is a complete training run rather than a checkpoint, and the rungs are placed far enough apart that the fitted curve has something to interpolate. An ablation at one scale is a single reading on this instrument, not the instrument itself.</p>
+<p>An overview of the two measurements used below. One varies scale at a fixed recipe; the other accumulates while a single run is in flight.</p>
 
-<p>The sentence that started this investigation is reproduced verbatim below. I have not translated or paraphrased it.</p>
-
-<pre><code>在预训练阶段，Hy4 flash 加入了混合注意力、LatentMoE、Engram 等架构特性，KV cache 大小仅为 Hy3 的 1/24、Hy4 的 1/6，且通过大量 scaling ladder 实验确保效果符合预期；</code></pre>
-
-<p>The claim embedded in that sentence is about a procedure, not a number: architectural changes were checked across scales before entering the main run. That is a stronger requirement than a single ablation, and it is the subject of the next two sections. The product figures in the same sentence are discussed <a href="#sources">under source boundaries</a> rather than treated as measurements I verified.</p>
-
-<h3 id="rungs">Rungs, Variables, and a Holdout</h3>
-
-<p>The useful way to read a ladder is as three classes of variables. This classification is the part most often left implicit, and it is the part that determines whether the result can be reproduced.</p>
-
-<pre><code>fixed       : architecture, tokenizer, data version, optimizer,
-              sequence length, precision, schedule, hardware
-scaled      : lr, batch size, warmup, beta2, epsilon
-              (written as functions of N and D, not held constant)
-independent : N, D, and the candidate hyperparameters under search
-
-evaluation  : one eval set, one domain weighting, one CE definition;
-              total / loss-bearing / unique / repeated tokens recorded separately</code></pre>
-
-<p>Zou recommends at least three or four fitted sizes plus an independent holdout, with adjacent rungs 2×–4× apart. The example grid is 130M / 520M / 2.3B parameters against 0.5×–4× token budgets, with an 8B model held out. The holdout must lie along the extrapolation direction and must never enter the fit. When a recipe is changed because of what a holdout revealed, that holdout is used up: a new one has to be reserved.</p>
+<ul>
+<li><strong>The ladder.</strong> A matrix of complete small runs, each differing only in <span class="math">N</span> and <span class="math">D</span>, plus a holdout that never enters the fit.</li>
+<li><strong>The law.</strong> A function fitted on those runs, used to predict a larger one.</li>
+<li><strong>The drift.</strong> The gap between the policy that sampled a trajectory and the learner that consumes it.</li>
+</ul>
 
 <figure>
-<svg viewBox="0 0 720 300" role="img" aria-label="Fit points and a holdout in a scaling ladder">
-  <title>A scaling ladder as a grid of runs</title>
-  <desc>Twelve fitted runs occupy a three-by-four grid of model size by token budget; one held-out run sits beyond the grid and is never used in the fit.</desc>
-  <defs><marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z"/></marker></defs>
-  <text x="10" y="22" class="t-t">A ladder is a grid, not a line</text>
-  <text x="10" y="46" class="t-s">N (parameters) ↑</text>
-  <line x1="70" y1="60" x2="70" y2="240" class="ln"/>
-  <line x1="70" y1="240" x2="690" y2="240" class="ln"/>
-  <text x="620" y="262" class="t-s">D (tokens) →</text>
-  <text x="8" y="106" class="t-s">2.3B</text>
-  <text x="8" y="156" class="t-s">520M</text>
-  <text x="8" y="206" class="t-s">130M</text>
-  <text x="130" y="258" text-anchor="middle" class="t-s">0.5×</text>
-  <text x="230" y="258" text-anchor="middle" class="t-s">1×</text>
-  <text x="330" y="258" text-anchor="middle" class="t-s">2×</text>
-  <text x="430" y="258" text-anchor="middle" class="t-s">4×</text>
-  <rect x="123" y="95" width="16" height="16" rx="2" class="bx-b"/><rect x="223" y="95" width="16" height="16" rx="2" class="bx-b"/><rect x="323" y="95" width="16" height="16" rx="2" class="bx-b"/><rect x="423" y="95" width="16" height="16" rx="2" class="bx-b"/>
-  <rect x="123" y="145" width="16" height="16" rx="2" class="bx-b"/><rect x="223" y="145" width="16" height="16" rx="2" class="bx-b"/><rect x="323" y="145" width="16" height="16" rx="2" class="bx-b"/><rect x="423" y="145" width="16" height="16" rx="2" class="bx-b"/>
-  <rect x="123" y="195" width="16" height="16" rx="2" class="bx-b"/><rect x="223" y="195" width="16" height="16" rx="2" class="bx-b"/><rect x="323" y="195" width="16" height="16" rx="2" class="bx-b"/><rect x="423" y="195" width="16" height="16" rx="2" class="bx-b"/>
-  <rect x="520" y="72" width="150" height="150" rx="3" class="dashbox"/>
-  <text x="595" y="94" text-anchor="middle" class="t-s">holdout · 8B</text>
-  <rect x="587" y="122" width="16" height="16" rx="2" class="bx-w"/>
-  <text x="595" y="164" text-anchor="middle" class="t-s">never in the fit</text>
-  <line x1="452" y1="153" x2="512" y2="153" class="ln" marker-end="url(#a1)"/>
-  <text x="482" y="142" text-anchor="middle" class="t-s">extrapolate</text>
-  <text x="360" y="286" text-anchor="middle" class="t-s">12 fitted runs · 1 held-out run · adjacent rungs 2×–4× apart</text>
+<svg viewBox="0 0 720 276" role="img" aria-label="Overview of a ladder measuring scale and drift measuring time">
+  <title>Two rulers for one prediction</title>
+  <desc>Three small training runs feed a fitted law that predicts a hero run, while a separate row shows a sampled trajectory drifting in time before it reaches the learner.</desc>
+  <defs><marker id="ar1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z"/></marker></defs>
+  <text x="10" y="22" class="t-t">Two rulers for one prediction</text>
+  <text x="10" y="46" class="t-s">scale · one fixed recipe, several sizes</text>
+  <rect x="14" y="60" width="106" height="42" rx="2" class="bx"/><text x="67" y="86" text-anchor="middle">rung 1</text>
+  <rect x="14" y="110" width="106" height="42" rx="2" class="bx"/><text x="67" y="136" text-anchor="middle">rung 2</text>
+  <rect x="14" y="160" width="106" height="42" rx="2" class="bx"/><text x="67" y="186" text-anchor="middle">rung 3</text>
+  <path d="M120,81 L120,181" class="ln"/>
+  <path d="M120,81 L176,131 M120,181 L176,131" class="ln"/>
+  <rect x="180" y="110" width="130" height="42" rx="2" class="bx"/><text x="245" y="136" text-anchor="middle">fitted law</text>
+  <line x1="312" y1="131" x2="368" y2="131" class="ln" marker-end="url(#ar1)"/>
+  <rect x="372" y="110" width="150" height="42" rx="2" class="bx-p"/><text x="447" y="136" text-anchor="middle" class="t-b">hero run</text>
+  <text x="447" y="170" text-anchor="middle" class="t-s">predicted before it starts</text>
+  <line x1="534" y1="131" x2="586" y2="131" class="ln-d" marker-end="url(#ar1)"/>
+  <rect x="590" y="110" width="116" height="42" rx="2" class="bx-w"/><text x="648" y="136" text-anchor="middle" class="t-s">holdout</text>
+  <line x1="10" y1="212" x2="706" y2="212" class="dashbox"/>
+  <text x="10" y="226" class="t-s">time · one run, many optimizer steps</text>
+  <rect x="180" y="234" width="130" height="30" rx="2" class="bx"/><text x="245" y="254" text-anchor="middle" class="t-s">sampled θk</text>
+  <line x1="312" y1="249" x2="368" y2="249" class="ln-d" marker-end="url(#ar1)"/>
+  <rect x="372" y="234" width="150" height="30" rx="2" class="bx-p"/><text x="447" y="254" text-anchor="middle" class="t-s">learner θ</text>
 </svg>
-<figcaption>Twelve small runs form the fit region; a larger run is reserved as a holdout along the extrapolation direction. (Image source: Original diagram for this post).</figcaption>
+<figcaption>Overview of a scaling ladder as an experimental protocol: a fixed recipe generates a family of rungs, a fitted law predicts the hero run, and a holdout is reserved outside the fit. The lower row is a separate measurement in time.</figcaption>
 </figure>
 
-<p>Two layouts are common. A full (<span class="math">N</span>, <span class="math">D</span>) grid gives independent leverage on both exponents. An IsoFLOP sweep fixes <span class="math">C</span> and varies <span class="math">N</span>, with <span class="math">D = C/(6N)</span>. A layout in which every point sits at the same tokens-per-parameter ratio makes <span class="math">N</span> and <span class="math">D</span> collinear and cannot separate the two exponents; an L-shaped design costs roughly one fifth to one tenth of a full grid while preserving that leverage.</p>
+<p>Notation used throughout:</p>
 
-<p><strong>Source scaling</strong> (<a href="https://microsoft.ai/news/frontier-pre-training-at-microsoft-ai/">Microsoft AI 2026</a>) shrinks the unique data pool for the low rungs so that every dataset is repeated the same number of times at every scale. The reason is subtle. With a fixed tokens-per-active-parameter ratio, a small model sees proportionally less unique data, so a hyperparameter sweep on a small rung systematically prefers under-regularized configurations and then overfits at large scale. MAI's example: a dataset repeated 8 times in a 50T-token run is cycled 8 times over one tenth of the data in a 5T-token run. Every rung in that family is generated from a single integer <span class="math">L</span>, the layer count: hidden size is (256/3)·<span class="math">L</span>, query heads are approximately <span class="math">L</span>, and everything else is fixed.</p>
+<ul>
+<li><span class="math">N</span> — model size in parameters; <span class="math">D</span> — training tokens; <span class="math">C ≈ 6ND</span> — training FLOPs.</li>
+<li><span class="math">L(N,D)</span> — validation loss; <span class="math">E</span> — irreducible loss; <span class="math">M = D/N</span> — token multiplier.</li>
+<li><span class="math">θ<sub>k</sub></span> — trainer weights at deployment <span class="math">k</span>; <span class="math">μ<sub>k</sub></span> — the deployed policy; <span class="math">θ</span> — the current learner.</li>
+<li><span class="math">ρ</span> — share of the inactive sparse budget given to MoE; <span class="math">r</span> — the staleness ratio.</li>
+</ul>
 
-<h3 id="accounting">What C ≈ 6ND Actually Counts</h3>
+<h2 id="c1">Component One: The Ladder</h2>
 
-<p><strong>Compute accounting</strong> in most ladder work reduces to <span class="math">C ≈ 6ND</span>, but the <span class="math">N</span> in that expression is not a single well-defined quantity. Kaplan excludes all embeddings; Chinchilla counts embedding parameters and their FLOPs; Porian excludes embeddings but explicitly includes the output head. Fitting <span class="math">L(N,D)</span> uses <span class="math">N<sub>body</sub></span>, while computing FLOPs has to add the head back — Zou writes <span class="math">C ≈ (6 + L/d)·N<sub>body</sub>·D + 6VdD</span>. A 2.04 versus 2.10 discrepancy in one Marin issue is exactly this head-counting difference.</p>
+<p>A ladder is a set of complete training runs, not a set of checkpoints. Each rung differs from the others only in scale.</p>
+
+<h3 id="rungs">Rungs and Holdouts</h3>
+
+<p><strong>Scaling ladder</strong> (<a href="https://jiaxuanzou0714.github.io/blog/2026/how-to-build-scientific-scaling-ladder/">Zou 2026</a>) refers to a family of small pretraining runs spanning several values of <span class="math">N</span> and <span class="math">D</span>, all following one recipe. An ablation at one scale is a single reading on this instrument.</p>
+
+<p>Zou recommends three or four fitted sizes plus a separate holdout, with adjacent rungs 2×–4× apart. The example grid pairs 130M / 520M / 2.3B parameters with 0.5×–4× token budgets and holds out an 8B run.</p>
 
 <figure>
-<svg viewBox="0 0 720 230" role="img" aria-label="Three conventions for counting parameters">
+<svg viewBox="0 0 720 292" role="img" aria-label="Fitted runs and a holdout on an N by D grid with axis ticks">
+  <title>An N by D grid with fit points and a holdout</title>
+  <desc>Twelve fitted runs occupy a three by four grid. Tick labels give model sizes and token budgets; one held-out run sits beyond the fitted region.</desc>
+  <defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z"/></marker></defs>
+  <text x="10" y="22" class="t-t">Fitted runs and a holdout</text>
+  <text x="10" y="46" class="t-s">N (parameters)</text>
+  <line x1="90" y1="58" x2="90" y2="232" class="ln"/>
+  <line x1="90" y1="232" x2="690" y2="232" class="ln"/>
+  <text x="14" y="92" class="t-s">2.3B</text><line x1="84" y1="88" x2="90" y2="88" class="ln"/>
+  <text x="14" y="146" class="t-s">520M</text><line x1="84" y1="142" x2="90" y2="142" class="ln"/>
+  <text x="14" y="200" class="t-s">130M</text><line x1="84" y1="196" x2="90" y2="196" class="ln"/>
+  <text x="150" y="250" text-anchor="middle" class="t-s">0.5×</text><line x1="150" y1="232" x2="150" y2="238" class="ln"/>
+  <text x="250" y="250" text-anchor="middle" class="t-s">1×</text><line x1="250" y1="232" x2="250" y2="238" class="ln"/>
+  <text x="350" y="250" text-anchor="middle" class="t-s">2×</text><line x1="350" y1="232" x2="350" y2="238" class="ln"/>
+  <text x="450" y="250" text-anchor="middle" class="t-s">4×</text><line x1="450" y1="232" x2="450" y2="238" class="ln"/>
+  <text x="600" y="250" text-anchor="middle" class="t-s">8B holdout</text>
+  <text x="620" y="268" text-anchor="middle" class="t-s">D (tokens) →</text>
+  <rect x="108" y="62" width="352" height="158" rx="2" class="dashbox"/>
+  <text x="284" y="78" text-anchor="middle" class="t-s">fit region</text>
+  <rect x="142" y="84" width="16" height="16" rx="2" class="bx"/><rect x="242" y="84" width="16" height="16" rx="2" class="bx"/><rect x="342" y="84" width="16" height="16" rx="2" class="bx"/><rect x="442" y="84" width="16" height="16" rx="2" class="bx"/>
+  <rect x="142" y="138" width="16" height="16" rx="2" class="bx"/><rect x="242" y="138" width="16" height="16" rx="2" class="bx"/><rect x="342" y="138" width="16" height="16" rx="2" class="bx"/><rect x="442" y="138" width="16" height="16" rx="2" class="bx"/>
+  <rect x="142" y="192" width="16" height="16" rx="2" class="bx"/><rect x="242" y="192" width="16" height="16" rx="2" class="bx"/><rect x="342" y="192" width="16" height="16" rx="2" class="bx"/><rect x="442" y="192" width="16" height="16" rx="2" class="bx"/>
+  <line x1="466" y1="146" x2="536" y2="146" class="ln" marker-end="url(#ar2)"/>
+  <text x="501" y="136" text-anchor="middle" class="t-s">extrapolate</text>
+  <rect x="544" y="84" width="112" height="158" rx="2" class="dashbox"/>
+  <rect x="592" y="138" width="16" height="16" rx="2" class="bx-w"/>
+  <text x="600" y="176" text-anchor="middle" class="t-s">never in the fit</text>
+  <text x="360" y="284" text-anchor="middle" class="t-s">Filled squares are fitted runs; the open square is the holdout.</text>
+</svg>
+<figcaption>Fitted runs (filled) and one held-out run (open) in an (<span class="math">N</span>, <span class="math">D</span>) grid. Adjacent rungs are 2×–4× apart and the holdout lies along the extrapolation direction. (Image source: Original diagram).</figcaption>
+</figure>
+
+<p>An IsoFLOP sweep fixes <span class="math">C</span> and varies <span class="math">N</span>, giving <span class="math">D = C/(6N)</span>. A grid in which every point has the same tokens-per-parameter ratio makes <span class="math">N</span> and <span class="math">D</span> collinear and cannot separate the two exponents. An L-shaped design costs roughly one fifth to one tenth of a full grid.</p>
+
+<h3 id="variables">One Recipe, Three Classes of Variables</h3>
+
+<p>The useful way to read a ladder is as three classes of variables. This classification is the part most often left implicit.</p>
+
+<figure>
+<svg viewBox="0 0 720 246" role="img" aria-label="Three classes of variables in one ladder recipe">
+  <title>One recipe, three classes of variables</title>
+  <desc>A bracket on the left groups three branches: fixed items, scaled items, and independent axes, each with example entries.</desc>
+  <text x="10" y="22" class="t-t">One recipe, three classes of variables</text>
+  <path d="M150,44 L138,44 L138,214 L150,214" class="ln"/>
+  <text x="10" y="136" class="t-b">one recipe</text>
+  <line x1="138" y1="70" x2="176" y2="70" class="ln"/>
+  <line x1="138" y1="130" x2="176" y2="130" class="ln"/>
+  <line x1="138" y1="190" x2="176" y2="190" class="ln"/>
+  <rect x="180" y="50" width="150" height="40" rx="2" class="bx"/><text x="255" y="75" text-anchor="middle">fixed</text>
+  <text x="346" y="66" class="t-s">architecture · tokenizer · data version</text>
+  <text x="346" y="84" class="t-s">optimizer · seq_len · precision · schedule</text>
+  <rect x="180" y="110" width="150" height="40" rx="2" class="bx"/><text x="255" y="135" text-anchor="middle">scaled</text>
+  <text x="346" y="126" class="t-s">lr(N,D) · batch(N,D) · warmup</text>
+  <text x="346" y="144" class="t-s">written as functions, not constants</text>
+  <rect x="180" y="170" width="150" height="40" rx="2" class="bx-p"/><text x="255" y="195" text-anchor="middle">independent</text>
+  <text x="346" y="186" class="t-s">N · D · candidate hyperparameters</text>
+  <text x="346" y="204" class="t-s">eval tokens recorded in four categories</text>
+  <text x="360" y="238" text-anchor="middle" class="t-s">The classification, not the fitted exponent, is the reproducible part.</text>
+</svg>
+<figcaption>Categorization of variables in a ladder recipe. Fixed items do not change across rungs; scaled items are functions of <span class="math">N</span> and <span class="math">D</span>.</figcaption>
+</figure>
+
+<ul>
+<li><strong>Fixed.</strong> Architecture, tokenizer, data version, optimizer, sequence length, precision, schedule, hardware.</li>
+<li><strong>Scaled.</strong> Learning rate, batch size, warmup, <span class="math">β<sub>2</sub></span>, <span class="math">ε</span> — written as functions of <span class="math">N</span> and <span class="math">D</span>, not held constant.</li>
+<li><strong>Independent.</strong> <span class="math">N</span>, <span class="math">D</span>, and the candidate hyperparameters under search.</li>
+</ul>
+
+<p>A recipe, written out as an actual configuration, looks roughly like this:</p>
+
+<pre><code># one recipe, applied identically at every rung
+architecture  : fixed
+tokenizer     : fixed
+data_version  : fixed
+optimizer     : fixed
+seq_len       : fixed
+lr            : lr*(N, D)
+batch_size    : B*(N, D)
+warmup        : 10% of total training tokens
+eval_every    : 2% of total training tokens
+N, D          : independent axes
+holdout       : reserved; never enters the fit</code></pre>
+
+<p>Evaluation uses one set, one domain weighting and one CE definition. Total, loss-bearing, unique and repeated tokens are recorded separately.</p>
+
+<h3 id="source">Source Scaling</h3>
+
+<p><strong>Source scaling</strong> (<a href="https://microsoft.ai/news/frontier-pre-training-at-microsoft-ai/">Microsoft AI 2026</a>) shrinks the unique data pool for the low rungs so that every dataset is repeated the same number of times at every scale.</p>
+
+<p>With a fixed tokens-per-active-parameter ratio, a small model sees proportionally less unique data. A hyperparameter sweep on a small rung then prefers under-regularized configurations and overfits at large scale.</p>
+
+<figure>
+<svg viewBox="0 0 720 220" role="img" aria-label="Source scaling matches repeat counts across two training horizons">
+  <title>Source scaling matches repeat counts</title>
+  <desc>Two training horizons are shown. A dataset repeated eight times over the full pool in a 50T run is repeated eight times over one tenth of the pool in a 5T run.</desc>
+  <defs><marker id="ar3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z"/></marker></defs>
+  <text x="10" y="22" class="t-t">Matched repeat counts across horizons</text>
+  <text x="10" y="62" class="t-s">50T run</text>
+  <rect x="96" y="42" width="130" height="40" rx="2" class="bx"/><text x="161" y="67" text-anchor="middle">full pool</text>
+  <line x1="228" y1="62" x2="278" y2="62" class="ln" marker-end="url(#ar3)"/>
+  <rect x="282" y="42" width="170" height="40" rx="2" class="bx"/><text x="367" y="67" text-anchor="middle">repeated 8×</text>
+  <line x1="454" y1="62" x2="504" y2="62" class="ln" marker-end="url(#ar3)"/>
+  <rect x="508" y="42" width="180" height="40" rx="2" class="bx-p"/><text x="598" y="67" text-anchor="middle">50T tokens</text>
+  <text x="10" y="142" class="t-s">5T run</text>
+  <rect x="96" y="122" width="130" height="40" rx="2" class="bx-w"/><text x="161" y="147" text-anchor="middle">1/10 of pool</text>
+  <line x1="228" y1="142" x2="278" y2="142" class="ln" marker-end="url(#ar3)"/>
+  <rect x="282" y="122" width="170" height="40" rx="2" class="bx"/><text x="367" y="147" text-anchor="middle">repeated 8×</text>
+  <line x1="454" y1="142" x2="504" y2="142" class="ln" marker-end="url(#ar3)"/>
+  <rect x="508" y="122" width="180" height="40" rx="2" class="bx-p"/><text x="598" y="147" text-anchor="middle">5T tokens</text>
+  <line x1="367" y1="86" x2="367" y2="118" class="ln-d"/>
+  <text x="380" y="106" class="t-s">same repeat count</text>
+  <text x="360" y="196" text-anchor="middle" class="t-s">Every rung is generated from one integer L: hidden = (256/3)·L, heads ≈ L, TPP fixed.</text>
+</svg>
+<figcaption>Source scaling. The small rung cycles its reduced pool the same number of times as the large run cycles the full pool, so the regularization choice transfers. (Image source: Original diagram; example from Microsoft AI 2026).</figcaption>
+</figure>
+
+<h3 id="accounting">Counting N</h3>
+
+<p><strong>Compute accounting</strong> (<a href="https://arxiv.org/abs/2001.08361">Kaplan et al. 2020</a>; <a href="https://arxiv.org/abs/2406.19146">Porian et al. 2024</a>) reduces to <span class="math">C ≈ 6ND</span>, but <span class="math">N</span> is not one well-defined quantity. Fitting uses <span class="math">N<sub>body</sub></span>; computing FLOPs adds the head back, <span class="math">C ≈ (6 + L/d)·N<sub>body</sub>·D + 6VdD</span>.</p>
+
+<figure>
+<svg viewBox="0 0 720 234" role="img" aria-label="Three conventions for counting parameter blocks">
   <title>Fitting N and accounting N are not the same N</title>
   <desc>Three rows show which parameter blocks are counted when fitting a loss law, when computing FLOPs, and when reporting total parameters.</desc>
   <text x="10" y="22" class="t-t">Fitting N and accounting N are not the same N</text>
@@ -272,416 +382,564 @@ evaluation  : one eval set, one domain weighting, one CE definition;
   <text x="320" y="46" class="t-s">body linear layers</text>
   <text x="560" y="46" class="t-s">output head</text>
   <text x="8" y="82" class="t-s">fit L(N,D)</text>
-  <rect x="180" y="62" width="120" height="30" rx="3" class="bx-w"/>
-  <rect x="300" y="62" width="260" height="30" rx="3" class="bx-b"/>
-  <rect x="560" y="62" width="60" height="30" rx="3" class="bx-w"/>
+  <rect x="180" y="62" width="120" height="30" rx="2" class="bx-w"/>
+  <rect x="300" y="62" width="260" height="30" rx="2" class="bx"/>
+  <rect x="560" y="62" width="60" height="30" rx="2" class="bx-w"/>
   <text x="8" y="132" class="t-s">count C ≈ 6ND</text>
-  <rect x="180" y="112" width="120" height="30" rx="3" class="bx-w"/>
-  <rect x="300" y="112" width="260" height="30" rx="3" class="bx-b"/>
-  <rect x="560" y="112" width="60" height="30" rx="3" class="bx-b"/>
+  <rect x="180" y="112" width="120" height="30" rx="2" class="bx-w"/>
+  <rect x="300" y="112" width="260" height="30" rx="2" class="bx"/>
+  <rect x="560" y="112" width="60" height="30" rx="2" class="bx-p"/>
   <text x="8" y="182" class="t-s">total parameters</text>
-  <rect x="180" y="162" width="120" height="30" rx="3" class="bx-b"/>
-  <rect x="300" y="162" width="260" height="30" rx="3" class="bx-b"/>
-  <rect x="560" y="162" width="60" height="30" rx="3" class="bx-b"/>
-  <text x="360" y="216" text-anchor="middle" class="t-s">Filled = counted · Open = excluded · chinchilla-style totals include embeddings</text>
+  <rect x="180" y="162" width="120" height="30" rx="2" class="bx-p"/>
+  <rect x="300" y="162" width="260" height="30" rx="2" class="bx"/>
+  <rect x="560" y="162" width="60" height="30" rx="2" class="bx-p"/>
+  <text x="360" y="218" text-anchor="middle" class="t-s">Filled = counted · Open = excluded · accent = the block that changes the answer</text>
 </svg>
-<figcaption>Three counting conventions for the same symbol. Filled blocks are counted, open blocks are excluded. (Image source: Original diagram for this post).</figcaption>
+<figcaption>Three counting conventions for the same symbol. Kaplan excludes embeddings, Chinchilla includes them, Porian excludes embeddings but includes the output head. (Image source: Original diagram; conventions from the three papers).</figcaption>
 </figure>
 
-<p><strong>Porian et al.</strong> (<a href="https://arxiv.org/abs/2406.19146">2024</a>) resolve the Kaplan–Chinchilla disagreement by reproducing Kaplan and changing three things: count the last-layer FLOPs, shorten warmup, and tune the optimizer separately at each scale. The reproduced result converges to the Chinchilla allocation. Notably, this supports Chinchilla's numbers while rejecting Chinchilla's own explanation about careful learning-rate decay. The disagreement was about counting and training protocol, not about data or architecture — which is why any reported exponent is only meaningful together with the protocol that produced it.</p>
+<p><strong>Porian et al.</strong> (<a href="https://arxiv.org/abs/2406.19146">2024</a>) reproduced Kaplan and changed three things: count the last-layer FLOPs, shorten warmup, and tune the optimizer separately at each scale. The result converges to the Chinchilla allocation. It supports Chinchilla's numbers while rejecting Chinchilla's own explanation about learning-rate decay.</p>
 
-<h3 id="travel">Hyperparameters Must Travel</h3>
+<h3 id="travel">Hyperparameters That Travel</h3>
 
-<p><strong>Maximal Update Parametrization</strong> (<a href="https://arxiv.org/abs/2203.03466">Yang et al. 2022</a>) makes the optimal learning rate stable across model widths, so hyperparameters searched on a 13M-parameter proxy can be copied to the target model at roughly the cost of one BERT-large pretraining. What transfers is hyperparameters, not weights. Dropout and weight decay are explicitly not transferable; depth, batch size, training time and sequence length are empirically verified on Transformers only. µP does not hand you the optimal learning rate — it makes the small search result reusable.</p>
+<p><strong>Maximal Update Parametrization</strong> (<a href="https://arxiv.org/abs/2203.03466">Yang et al. 2022</a>) makes the optimal learning rate stable across model widths. Hyperparameters searched on a 13M-parameter proxy can be copied to the target model at roughly the cost of one BERT-large pretraining.</p>
 
 <figure>
-<svg viewBox="0 0 720 250" role="img" aria-label="Optimal learning rate under standard versus maximal update parametrization">
+<svg viewBox="0 0 720 262" role="img" aria-label="Loss against learning rate under two parametrizations">
   <title>Optimal learning rate drifts under SP and aligns under muP</title>
-  <desc>Two panels plot loss against learning rate for several model widths. Under standard parametrization the minima sit at different learning rates; under maximal update parametrization they align.</desc>
-  <text x="10" y="22" class="t-t">The prerequisite for extrapolation is a movable recipe</text>
+  <desc>Two panels plot loss against learning rate for four model widths each, with tick marks and a legend. Under standard parametrization the minima scatter; under maximal update parametrization they align on one dashed line.</desc>
+  <text x="10" y="22" class="t-t">Optimal learning rate across model widths</text>
   <text x="180" y="48" text-anchor="middle" class="t-s">standard parametrization</text>
   <text x="540" y="48" text-anchor="middle" class="t-s">maximal update parametrization</text>
-  <line x1="40" y1="70" x2="40" y2="200" class="ln"/>
+  <text x="10" y="70" class="t-s">loss</text>
+  <line x1="40" y1="72" x2="40" y2="200" class="ln"/>
   <line x1="40" y1="200" x2="340" y2="200" class="ln"/>
-  <line x1="380" y1="70" x2="380" y2="200" class="ln"/>
+  <line x1="380" y1="72" x2="380" y2="200" class="ln"/>
   <line x1="380" y1="200" x2="680" y2="200" class="ln"/>
-  <path d="M60,70 Q120,230 320,70" class="ln"/>
-  <path d="M60,70 Q160,230 320,70" class="ln"/>
-  <path d="M60,70 Q205,230 320,70" class="ln"/>
-  <path d="M60,70 Q255,230 320,70" class="ln"/>
-  <rect x="151" y="146" width="8" height="8" rx="1" class="bx-p"/>
-  <rect x="171" y="146" width="8" height="8" rx="1" class="bx-p"/>
-  <rect x="194" y="146" width="8" height="8" rx="1" class="bx-p"/>
-  <rect x="219" y="146" width="8" height="8" rx="1" class="bx-p"/>
-  <line x1="530" y1="70" x2="530" y2="200" class="ln-d"/>
-  <path d="M400,70 Q530,190 660,70" class="ln"/>
-  <path d="M400,70 Q530,205 660,70" class="ln"/>
-  <path d="M400,70 Q530,220 660,70" class="ln"/>
-  <path d="M400,70 Q530,235 660,70" class="ln"/>
-  <rect x="526" y="126" width="8" height="8" rx="1" class="bx-p"/>
-  <rect x="526" y="134" width="8" height="8" rx="1" class="bx-p"/>
-  <rect x="526" y="141" width="8" height="8" rx="1" class="bx-p"/>
-  <rect x="526" y="149" width="8" height="8" rx="1" class="bx-p"/>
-  <text x="180" y="224" text-anchor="middle" class="t-s">optimal lr drifts with width</text>
-  <text x="540" y="224" text-anchor="middle" class="t-s">optimal lr is width-invariant</text>
-  <text x="360" y="244" text-anchor="middle" class="t-s">x: learning rate (log) · each curve is one model width</text>
+  <text x="46" y="86" class="t-s">high</text><text x="46" y="196" class="t-s">low</text>
+  <text x="70" y="216" class="t-s">1e-5</text><text x="170" y="216" class="t-s">1e-4</text><text x="280" y="216" class="t-s">1e-3</text>
+  <text x="410" y="216" class="t-s">1e-5</text><text x="510" y="216" class="t-s">1e-4</text><text x="620" y="216" class="t-s">1e-3</text>
+  <path d="M60,80 Q120,240 320,80" class="ln"/>
+  <path d="M60,80 Q160,240 320,80" class="ln"/>
+  <path d="M60,80 Q205,240 320,80" class="ln"/>
+  <path d="M60,80 Q255,240 320,80" class="ln"/>
+  <rect x="151" y="156" width="8" height="8" rx="1" class="bx-p"/><rect x="171" y="156" width="8" height="8" rx="1" class="bx-p"/>
+  <rect x="194" y="156" width="8" height="8" rx="1" class="bx-p"/><rect x="219" y="156" width="8" height="8" rx="1" class="bx-p"/>
+  <line x1="530" y1="72" x2="530" y2="200" class="ln-d"/>
+  <path d="M400,80 Q530,200 660,80" class="ln"/>
+  <path d="M400,80 Q530,215 660,80" class="ln"/>
+  <path d="M400,80 Q530,230 660,80" class="ln"/>
+  <path d="M400,80 Q530,245 660,80" class="ln"/>
+  <rect x="526" y="136" width="8" height="8" rx="1" class="bx-p"/><rect x="526" y="144" width="8" height="8" rx="1" class="bx-p"/>
+  <rect x="526" y="151" width="8" height="8" rx="1" class="bx-p"/><rect x="526" y="159" width="8" height="8" rx="1" class="bx-p"/>
+  <text x="180" y="236" text-anchor="middle" class="t-s">minima drift with width</text>
+  <text x="540" y="236" text-anchor="middle" class="t-s">minima align at one lr</text>
+  <text x="360" y="256" text-anchor="middle" class="t-s">Each curve is one model width; squares mark its minimum.</text>
 </svg>
-<figcaption>Under standard parametrization the loss minima move with width; under µP they align, so hyperparameters searched on a small proxy remain usable. (Image source: Original diagram for this post).</figcaption>
+<figcaption>Loss vs learning rate for four model widths. Under SP the minima sit at different learning rates; under µP they align, so a small proxy search remains usable. (Image source: Original diagram; mechanism from Yang et al. 2022).</figcaption>
 </figure>
 
-<p>Delphi's first failed attempt is the mirror image. Batch size was scaled with token horizon to keep the step count roughly constant, which pushed the learning rate too high, and weight decay was held at 0.1 across all rungs. The fit looked clean at small scale; the recipe simply did not travel to longer runs. This is the most common failure mode of a ladder, and it is invisible if one looks only at the fitted curve.</p>
+<ul>
+<li><strong>Transfers.</strong> Optimization hyperparameters, initialization, parameter multipliers, including the learning rate.</li>
+<li><strong>Does not transfer.</strong> Dropout and weight decay. Depth, batch size, training time and sequence length are empirically verified on Transformers only.</li>
+<li><strong>µP does not give the optimum.</strong> It makes the small search result reusable.</li>
+</ul>
+
+<p><a href="https://openathena.ai/blog/delphi/">Delphi's first attempt</a> is the mirror image. Batch size was scaled with token horizon to keep the step count roughly constant, which pushed the learning rate too high, and weight decay was fixed at 0.1 across all rungs. The fit looked clean at small scale.</p>
 
 <h2 id="c2">Component Two: The Law</h2>
 
-<p><strong>Scaling law</strong> is the function fitted on the ladder, not the ladder itself. A common form is <span class="math">L(N,D) = E + A/N<sup>α</sup> + B/D<sup>β</sup></span>, and the fitted object can be used in four different ways: predict the loss of a fixed recipe, choose the compute-optimal (<span class="math">N</span>, <span class="math">D</span>), compare candidate changes at equal cost, or predict the optimal hyperparameters. Conflating these four uses is a reliable way to misread a paper.</p>
+<p>A law is the function fitted on the ladder, not the ladder itself. The fitted object can predict a fixed recipe's loss, choose <span class="math">(N,D)</span>, compare candidate changes, or predict hyperparameters.</p>
+
+<p style="text-align:center"><span class="math">L(N,D) = E + A/N<sup>α</sup> + B/D<sup>β</sup></span></p>
 
 <h3 id="isoflop">IsoFLOP Profiles and the Frontier</h3>
 
-<p><strong>IsoFLOP profile</strong> (<a href="https://arxiv.org/abs/2203.15556">Hoffmann et al. 2022</a>) fixes a compute budget and sweeps <span class="math">N</span>, giving <span class="math">D = C/(6N)</span>. Loss against log <span class="math">N</span> is U-shaped, and the minimum is the compute-optimal point at that budget. Connecting minima across budgets traces a frontier <span class="math">N<sub>opt</sub>(C)</span>. Chinchilla trained more than 400 models from 70M to 16B parameters on 5–500B tokens and obtained approximately <span class="math">a ≈ b ≈ 0.5</span>, against Kaplan's <span class="math">a ≈ 0.73, b ≈ 0.27</span>. With 10× more compute, Kaplan recommends <span class="math">N</span>×5.5 and <span class="math">D</span>×1.8; Chinchilla recommends about ×3.16 of each.</p>
+<p><strong>IsoFLOP profile</strong> (<a href="https://arxiv.org/abs/2203.15556">Hoffmann et al. 2022</a>) fixes <span class="math">C</span> and sweeps <span class="math">N</span>, giving <span class="math">D = C/(6N)</span>. Loss against log <span class="math">N</span> is U-shaped. Connecting minima across budgets traces <span class="math">N<sub>opt</sub>(C)</span>.</p>
 
 <figure>
-<svg viewBox="0 0 720 270" role="img" aria-label="IsoFLOP bowls and the compute-optimal frontier">
-  <title>IsoFLOP bowls and their minima</title>
-  <desc>Three U-shaped loss curves at increasing compute budgets; the minima shift right and form a frontier.</desc>
+<svg viewBox="0 0 720 278" role="img" aria-label="IsoFLOP bowls with axis ticks and a frontier">
+  <title>IsoFLOP bowls and the compute-optimal frontier</title>
+  <desc>Three U-shaped loss curves at increasing compute budgets, with axis ticks, minima markers and a dashed frontier connecting the minima.</desc>
   <text x="10" y="22" class="t-t">Each compute budget has one optimal model size</text>
-  <text x="10" y="44" class="t-s">loss ↑</text>
+  <text x="10" y="44" class="t-s">loss</text>
   <line x1="60" y1="50" x2="60" y2="220" class="ln"/>
   <line x1="60" y1="220" x2="690" y2="220" class="ln"/>
-  <text x="690" y="242" text-anchor="end" class="t-s">N (parameters, log) →</text>
+  <text x="20" y="66" class="t-s">2.8</text><line x1="54" y1="62" x2="60" y2="62" class="ln"/>
+  <text x="20" y="130" class="t-s">2.4</text><line x1="54" y1="126" x2="60" y2="126" class="ln"/>
+  <text x="20" y="196" class="t-s">2.0</text><line x1="54" y1="192" x2="60" y2="192" class="ln"/>
+  <text x="100" y="238" class="t-s">100M</text><line x1="110" y1="220" x2="110" y2="226" class="ln"/>
+  <text x="270" y="238" class="t-s">1B</text><line x1="280" y1="220" x2="280" y2="226" class="ln"/>
+  <text x="450" y="238" class="t-s">10B</text><line x1="460" y1="220" x2="460" y2="226" class="ln"/>
+  <text x="620" y="238" class="t-s">100B</text>
+  <text x="590" y="258" text-anchor="middle" class="t-s">N (parameters, log) →</text>
   <path d="M90,70 Q205,300 320,70" class="ln"/>
-  <path d="M180,90 Q340,310 500,90" class="ln"/>
+  <path d="M180,90 Q340,310 500,90" class="ln-d"/>
   <path d="M330,110 Q510,320 680,110" class="ln"/>
   <rect x="201" y="181" width="8" height="8" rx="1" class="bx-p"/>
   <rect x="336" y="186" width="8" height="8" rx="1" class="bx-p"/>
   <rect x="506" y="191" width="8" height="8" rx="1" class="bx-p"/>
   <path d="M205,185 L340,190 L510,195" class="ln-d"/>
-  <text x="120" y="62" class="t-s">C1</text>
-  <text x="200" y="82" class="t-s">C2</text>
-  <text x="350" y="102" class="t-s">C3</text>
-  <text x="360" y="260" text-anchor="middle" class="t-s">connecting the minima gives N_opt(C): larger budgets prefer larger models</text>
+  <text x="96" y="62" class="t-s">C1</text>
+  <text x="186" y="82" class="t-s">C2</text>
+  <text x="336" y="102" class="t-s">C3</text>
+  <text x="360" y="272" text-anchor="middle" class="t-s">Minima shift right as C grows; the dashed line is N_opt(C).</text>
 </svg>
-<figcaption>Three IsoFLOP bowls with their minima marked; the dashed line connecting minima is the compute-optimal frontier. (Image source: Original diagram for this post).</figcaption>
+<figcaption>IsoFLOP profiles at three compute budgets. The minimum of each curve is the compute-optimal model size at that budget, and the minima form a frontier. (Image source: Original diagram; method from Hoffmann et al. 2022).</figcaption>
 </figure>
 
-<p>One qualification worth keeping in mind: the often-quoted “20 tokens per parameter” is a second-hand approximation, not a statement in the Chinchilla paper, and it holds only around <span class="math">C ≈ 10<sup>20</sup>–10<sup>21</sup></span> FLOPs. It also depends on whether embeddings are included in <span class="math">N</span>. The same paper's three estimation approaches give <span class="math">a/b</span> of 0.50/0.50, 0.49/0.51 and 0.46/0.54 — close, but not identical.</p>
+<p>Chinchilla trained more than 400 models from 70M to 16B parameters on 5–500B tokens and obtained approximately <span class="math">a ≈ b ≈ 0.5</span>. Its three estimation approaches give <span class="math">a/b</span> of 0.50/0.50, 0.49/0.51 and 0.46/0.54 — close, but not identical.</p>
 
-<h3 id="beyond">Beyond the Fit: Over-Training, Inference, Data</h3>
+<h3 id="allocation">Two Allocations of the Same Budget</h3>
 
-<p><strong>Over-training</strong> (<a href="https://arxiv.org/abs/2403.08540">Gadre et al. 2024</a>) describes training well past the compute-optimal token count, usually to make a smaller model cheaper at inference. Reparameterizing with <span class="math">M = D/N</span> gives <span class="math">L(C,M) = E + (a·M<sup>η</sup> + b·M<sup>−η</sup>)·C<sup>−η</sup></span>. The exponent <span class="math">η</span> is unchanged by <span class="math">M</span>; over-training shifts the curve vertically rather than changing its slope. That is why a fit built from runs with 300× less compute can still predict a 1.4B model trained on 900B tokens (32× over-trained) and a 6.9B compute-optimal model.</p>
+<p><strong>Compute-optimal allocation</strong> (<a href="https://arxiv.org/abs/2001.08361">Kaplan et al. 2020</a>; <a href="https://arxiv.org/abs/2203.15556">Hoffmann et al. 2022</a>) is where the two papers disagree most concretely. With 10× more compute, Kaplan recommends growing <span class="math">N</span> 5.5× and <span class="math">D</span> 1.8×; Chinchilla grows both about 3.16×.</p>
 
-<p><strong>Inference-aware scaling</strong> (<a href="https://arxiv.org/abs/2401.00448">Sardana et al. 2024</a>) minimizes <span class="math">6N·D<sub>tr</sub> + 2N·D<sub>inf</sub></span> rather than training FLOPs alone. For a 13B-quality model with 2T inference tokens, training a 7B model longer saves 17% of total FLOPs; for a 30B-quality model with 10<sup>13</sup> inference tokens, a 13.6B model with 2.84× the data saves 28%. Both numbers are conditional on the stated quality target and inference demand. They explain, without appeal to fashion, why Llama 3 was trained on far more tokens than a training-only optimum would suggest.</p>
+<figure>
+<svg viewBox="0 0 720 240" role="img" aria-label="Two allocations of ten times more compute">
+  <title>Ten times more compute, two allocations</title>
+  <desc>Two grouped bar charts compare how Kaplan and Chinchilla would spend ten times more compute on model size and training tokens.</desc>
+  <text x="10" y="22" class="t-t">10× compute: where does it go?</text>
+  <line x1="60" y1="60" x2="60" y2="190" class="ln"/>
+  <line x1="60" y1="190" x2="690" y2="190" class="ln"/>
+  <text x="16" y="66" class="t-s">6×</text><line x1="54" y1="62" x2="60" y2="62" class="ln"/>
+  <text x="16" y="126" class="t-s">3×</text><line x1="54" y1="122" x2="60" y2="122" class="ln"/>
+  <text x="16" y="186" class="t-s">1×</text>
+  <text x="150" y="212" text-anchor="middle" class="t-s">Kaplan 2020</text>
+  <text x="450" y="212" text-anchor="middle" class="t-s">Chinchilla 2022</text>
+  <rect x="100" y="78" width="46" height="112" rx="2" class="bx"/>
+  <rect x="164" y="146" width="46" height="44" rx="2" class="bx-p"/>
+  <text x="123" y="70" text-anchor="middle" class="t-s">N 5.5×</text>
+  <text x="187" y="138" text-anchor="middle" class="t-s">D 1.8×</text>
+  <rect x="400" y="112" width="46" height="78" rx="2" class="bx"/>
+  <rect x="464" y="112" width="46" height="78" rx="2" class="bx-p"/>
+  <text x="423" y="104" text-anchor="middle" class="t-s">N 3.16×</text>
+  <text x="487" y="104" text-anchor="middle" class="t-s">D 3.16×</text>
+  <rect x="590" y="70" width="12" height="12" rx="1" class="bx"/><text x="608" y="80" class="t-s">parameters</text>
+  <rect x="590" y="90" width="12" height="12" rx="1" class="bx-p"/><text x="608" y="100" class="t-s">tokens</text>
+  <text x="360" y="232" text-anchor="middle" class="t-s">Chinchilla 70B / 1.4T beat Gopher 280B / 300B at equal compute.</text>
+</svg>
+<figcaption>How two scaling laws spend 10× more compute. Kaplan puts almost all of it into parameters; Chinchilla splits it evenly. (Image source: Original diagram; numbers from Kaplan et al. 2020 and Hoffmann et al. 2022).</figcaption>
+</figure>
 
-<p><strong>Farseer</strong> (<a href="https://arxiv.org/abs/2506.10972">Predictable Scale, Part II</a>) makes the data exponent a function of <span class="math">N</span> and fits a loss surface instead of a single curve. It reports 232% lower error within the fitted range and 433% lower extrapolation error relative to the Chinchilla form, and shows that <span class="math">D/N ≈ 20</span> holds only at moderate compute while the optimal ratio rises steadily with budget. These two percentages come from different conditions and should not be merged into one number.</p>
+<p>The often-quoted “20 tokens per parameter” is a second-hand approximation, not a statement in the Chinchilla paper, and holds only around <span class="math">C ≈ 10<sup>20</sup>–10<sup>21</sup></span> FLOPs.</p>
 
-<p><strong>DataComp-LM</strong> (<a href="https://arxiv.org/abs/2406.11794">Li et al. 2024</a>) treats data quality as an independent variable rather than a fixed background: a 240T-token Common Crawl pool, models from 412M to 7B, and DCLM-BASELINE at 7B / 2.6T tokens reaching 64% on 5-shot MMLU. It does not propose a new loss functional form. Its relevance here is narrower and useful: <span class="math">D</span> is not a scalar, and a ladder built on one mixture does not automatically predict another.</p>
+<h3 id="beyond">Over-Training and Inference Cost</h3>
+
+<p><strong>Over-training</strong> (<a href="https://arxiv.org/abs/2403.08540">Gadre et al. 2024</a>) trains well past the compute-optimal token count, usually to make a smaller model cheaper at inference. Reparameterizing with <span class="math">M = D/N</span> gives:</p>
+
+<p style="text-align:center"><span class="math">L(C,M) = E + (a·M<sup>η</sup> + b·M<sup>−η</sup>)·C<sup>−η</sup></span></p>
+
+<p>The exponent <span class="math">η</span> is unchanged by <span class="math">M</span>. Over-training shifts the curve vertically rather than changing its slope.</p>
+
+<figure>
+<svg viewBox="0 0 720 272" role="img" aria-label="Parallel loss lines for different token multipliers">
+  <title>Over-training shifts the line, not its slope</title>
+  <desc>A log-log plot with three parallel lines for different token multipliers, plus axis ticks and a legend.</desc>
+  <text x="10" y="22" class="t-t">Over-training translates the curve</text>
+  <text x="10" y="44" class="t-s">reducible loss (log)</text>
+  <line x1="70" y1="50" x2="70" y2="200" class="ln"/>
+  <line x1="70" y1="200" x2="690" y2="200" class="ln"/>
+  <text x="76" y="218" class="t-s">1e18</text><text x="256" y="218" class="t-s">1e20</text><text x="436" y="218" class="t-s">1e22</text><text x="616" y="218" class="t-s">1e24</text>
+  <text x="690" y="240" text-anchor="end" class="t-s">compute C (FLOPs, log) →</text>
+  <path d="M80,70 L660,180" class="ln"/>
+  <path d="M80,92 L660,202" class="ln-d"/>
+  <path d="M80,54 L660,164" class="ln"/>
+  <text x="536" y="158" class="t-s">M = 32×</text>
+  <text x="536" y="178" class="t-s">M = 20×</text>
+  <text x="536" y="198" class="t-s">M = 5×</text>
+  <text x="110" y="62" class="t-s">slope −η, same for every M</text>
+  <text x="360" y="262" text-anchor="middle" class="t-s">A fit from runs with 300× less compute still predicts a 32× over-trained model.</text>
+</svg>
+<figcaption>Loss vs compute for three token multipliers. The lines are parallel: <span class="math">η</span> does not change, only the vertical offset does. (Image source: Original diagram; form from Gadre et al. 2024).</figcaption>
+</figure>
+
+<p><strong>Inference-aware scaling</strong> (<a href="https://arxiv.org/abs/2401.00448">Sardana et al. 2024</a>) minimizes <span class="math">6N·D<sub>tr</sub> + 2N·D<sub>inf</sub></span> rather than training FLOPs alone. For a 13B-quality model with 2T inference tokens, training a 7B model longer saves 17% of total FLOPs. For a 30B-quality model with 10<sup>13</sup> inference tokens, 13.6B with 2.84× the data saves 28%. Both numbers are conditional on the stated quality target and inference demand.</p>
+
+<figure>
+<svg viewBox="0 0 720 240" role="img" aria-label="Stacked training and inference cost for two model choices">
+  <title>Total compute with inference counted</title>
+  <desc>Two stacked bars compare a compute-optimal larger model with a smaller, longer-trained model, split into training and inference cost.</desc>
+  <text x="10" y="22" class="t-t">The cheaper model is smaller and trained longer</text>
+  <line x1="70" y1="50" x2="70" y2="190" class="ln"/>
+  <line x1="70" y1="190" x2="690" y2="190" class="ln"/>
+  <text x="16" y="66" class="t-s">total</text>
+  <text x="16" y="186" class="t-s">0</text>
+  <text x="200" y="212" text-anchor="middle" class="t-s">13B target · 2T inference tokens</text>
+  <text x="500" y="212" text-anchor="middle" class="t-s">30B target · 1e13 inference tokens</text>
+  <rect x="120" y="70" width="70" height="120" rx="2" class="bx"/>
+  <rect x="120" y="60" width="70" height="10" rx="2" class="bx-p"/>
+  <rect x="220" y="90" width="70" height="100" rx="2" class="bx"/>
+  <rect x="220" y="70" width="70" height="20" rx="2" class="bx-p"/>
+  <text x="155" y="56" text-anchor="middle" class="t-s">13B</text>
+  <text x="255" y="66" text-anchor="middle" class="t-s">7B</text>
+  <text x="255" y="112" text-anchor="middle" class="t-s">−17%</text>
+  <rect x="420" y="70" width="70" height="120" rx="2" class="bx"/>
+  <rect x="420" y="60" width="70" height="10" rx="2" class="bx-p"/>
+  <rect x="520" y="104" width="70" height="86" rx="2" class="bx"/>
+  <rect x="520" y="80" width="70" height="24" rx="2" class="bx-p"/>
+  <text x="455" y="56" text-anchor="middle" class="t-s">30B</text>
+  <text x="555" y="76" text-anchor="middle" class="t-s">13.6B</text>
+  <text x="555" y="126" text-anchor="middle" class="t-s">−28%</text>
+  <rect x="596" y="60" width="12" height="12" rx="1" class="bx-p"/><text x="614" y="70" class="t-s">inference</text>
+  <rect x="596" y="80" width="12" height="12" rx="1" class="bx"/><text x="614" y="90" class="t-s">training</text>
+  <text x="360" y="234" text-anchor="middle" class="t-s">Bars are schematic, not to scale; the percentages are the reported savings.</text>
+</svg>
+<figcaption>Training plus inference cost for two quality targets. Smaller models cost more to train and less to serve, so the total ledger changes. (Image source: Original diagram; numbers from Sardana et al. 2024).</figcaption>
+</figure>
 
 <h3 id="reliable">How Reliable Is the Fit?</h3>
 
-<p><strong>Seed variance</strong> (<a href="https://arxiv.org/abs/2410.11840">Choshen et al. 2024</a>) can move loss by as much as 4%, while many published controlled pretraining experiments report changes of 4%–50%. A “gain” smaller than 4% needs a second seed before it means anything. The same study finds that intermediate checkpoints substantially improve fits — roughly one third of a run is enough to estimate its final loss — and that coefficients can sometimes be borrowed across model families. “Sometimes” is the operative word: families are not architectures, and the paper does not claim universal transfer.</p>
+<p><strong>Seed variance</strong> (<a href="https://arxiv.org/abs/2410.11840">Choshen et al. 2024</a>) can move loss by as much as 4%, while many published controlled pretraining experiments report changes of 4%–50%. A gain smaller than 4% needs a second seed before it means anything.</p>
 
-<p><strong>Task scaling laws</strong> (<a href="https://arxiv.org/abs/2412.04403">Ai2 2024</a>) make a different prediction target: downstream accuracy rather than average loss. The method is a two-step chain, (<span class="math">N</span>, <span class="math">D</span>) → task loss in bits per byte (power law) → accuracy (sigmoid fitted on checkpoints). With 16 models at 190M–1.3B parameters and 1/2/5/10× Chinchilla token budgets, four low-variance tasks were predicted within 2 points on 7B-4T and 13B-5T targets. A single-step direct fit missed by more than 30 points, and the eight-task average error was 3.8–4.2 points. The intermediate variable is the whole trick.</p>
+<figure>
+<svg viewBox="0 0 720 262" role="img" aria-label="Fitted loss with a seed noise band and claimed gains">
+  <title>Seed noise against claimed improvements</title>
+  <desc>A fitted loss curve with a shaded four percent noise band; several claimed improvement points fall inside the band.</desc>
+  <text x="10" y="22" class="t-t">Some claimed gains sit inside the noise band</text>
+  <text x="10" y="44" class="t-s">loss</text>
+  <line x1="70" y1="50" x2="70" y2="190" class="ln"/>
+  <line x1="70" y1="190" x2="690" y2="190" class="ln"/>
+  <text x="76" y="208" class="t-s">small models</text><text x="580" y="208" class="t-s">large models</text>
+  <text x="690" y="230" text-anchor="end" class="t-s">model scale (log) →</text>
+  <path d="M80,62 L660,168" class="ln-d"/>
+  <path d="M80,88 L660,192" class="ln"/>
+  <path d="M80,36 L660,144" class="ln-d"/>
+  <rect x="230" y="96" width="9" height="9" rx="1" class="bx-p"/>
+  <rect x="360" y="122" width="9" height="9" rx="1" class="bx-p"/>
+  <rect x="500" y="148" width="9" height="9" rx="1" class="bx-p"/>
+  <text x="234" y="90" class="t-s">claimed gain</text>
+  <text x="360" y="116" class="t-s">claimed gain</text>
+  <text x="504" y="142" class="t-s">claimed gain</text>
+  <text x="96" y="44" class="t-s">±4% seed band</text>
+  <text x="360" y="252" text-anchor="middle" class="t-s">Intermediate checkpoints improve fits; about one third of a run estimates its final loss.</text>
+</svg>
+<figcaption>A fitted loss curve with a ±4% seed-noise band. Several reported improvements fall inside it. (Image source: Original diagram; variance from Choshen et al. 2024).</figcaption>
+</figure>
 
-<pre><code>acceptance criteria for a ladder, condensed
+<p>Intermediate checkpoints substantially improve fits, and coefficients can sometimes be borrowed across model families. “Sometimes” is the operative word: families are not architectures.</p>
 
-  1  pre-register prediction, target, and eval conditions
-  2  reserve a holdout that never enters the fit
-  3  report the extrapolation factor (target C / largest fitted C)
-  4  report the counting convention for N, D, and C
-  5  compare at the annealed endpoint, not at an intermediate rank
-  6  effect size must exceed run-to-run noise; repeat with a new seed
-  7  keep a regression table; single-item gains do not add up</code></pre>
+<h3 id="taskloss">From Loss to Accuracy</h3>
+
+<p><strong>Task scaling laws</strong> (<a href="https://arxiv.org/abs/2412.04403">Ai2 2024</a>) predict downstream accuracy through an intermediate quantity rather than directly:</p>
+
+<p style="text-align:center"><span class="math">(N,D) → task loss (bits per byte) → accuracy</span></p>
+
+<figure>
+<svg viewBox="0 0 720 246" role="img" aria-label="Two-stage mapping from scale to task loss to accuracy">
+  <title>The intermediate variable makes accuracy predictable</title>
+  <desc>Left panel plots task loss against compute on log axes with a power-law fit; right panel plots accuracy against task loss with a sigmoid fit.</desc>
+  <text x="10" y="22" class="t-t">Two stages: (N,D) → task loss → accuracy</text>
+  <text x="150" y="46" text-anchor="middle" class="t-s">stage 1 · power law</text>
+  <text x="540" y="46" text-anchor="middle" class="t-s">stage 2 · sigmoid</text>
+  <line x1="40" y1="58" x2="40" y2="186" class="ln"/><line x1="40" y1="186" x2="330" y2="186" class="ln"/>
+  <line x1="390" y1="58" x2="390" y2="186" class="ln"/><line x1="390" y1="186" x2="690" y2="186" class="ln"/>
+  <text x="10" y="62" class="t-s">bpb</text><text x="10" y="182" class="t-s">0</text>
+  <text x="44" y="204" class="t-s">1e19</text><text x="234" y="204" class="t-s">1e23</text>
+  <text x="270" y="222" text-anchor="middle" class="t-s">compute (log) →</text>
+  <text x="394" y="204" class="t-s">low loss</text><text x="620" y="204" class="t-s">high loss</text>
+  <text x="540" y="222" text-anchor="middle" class="t-s">task loss →</text>
+  <path d="M60,72 C140,110 220,150 320,172" class="ln"/>
+  <rect x="86" y="82" width="8" height="8" rx="1" class="bx"/><rect x="150" y="108" width="8" height="8" rx="1" class="bx"/>
+  <rect x="220" y="136" width="8" height="8" rx="1" class="bx"/><rect x="290" y="162" width="8" height="8" rx="1" class="bx"/>
+  <path d="M400,168 C470,166 500,120 560,80 C600,58 640,62 680,62" class="ln"/>
+  <rect x="420" y="162" width="8" height="8" rx="1" class="bx-p"/><rect x="500" y="112" width="8" height="8" rx="1" class="bx-p"/>
+  <rect x="580" y="70" width="8" height="8" rx="1" class="bx-p"/>
+  <text x="360" y="240" text-anchor="middle" class="t-s">A direct (N,D) → accuracy fit misses by more than 30 points; the two-step chain is within 2 on four tasks.</text>
+</svg>
+<figcaption>Two-stage prediction. Sixteen models at 190M–1.3B predicted four low-variance tasks within 2 points on 7B and 13B targets, using under 1% of the targets' combined compute. (Image source: Original diagram; results from Ai2 2024).</figcaption>
+</figure>
+
+<h3 id="forms">Better Functional Forms</h3>
+
+<p><strong>Farseer</strong> (<a href="https://arxiv.org/abs/2506.10972">Predictable Scale, Part II</a>) makes the data exponent a function of <span class="math">N</span> and fits a loss surface instead of a single curve. It reports 232% lower error within the fitted range and 433% lower extrapolation error relative to the Chinchilla form. The two percentages come from different conditions.</p>
+
+<p><strong>DataComp-LM</strong> (<a href="https://arxiv.org/abs/2406.11794">Li et al. 2024</a>) treats data quality as an independent variable: a 240T-token Common Crawl pool, models from 412M to 7B, and DCLM-BASELINE at 7B / 2.6T tokens reaching 64% on 5-shot MMLU. It does not propose a new loss form. Its relevance here is narrower: <span class="math">D</span> is not a scalar.</p>
 
 <h2 id="c3">Component Three: The Drift</h2>
 
-<p>The second measurement lives in time. In RL post-training, a rollout is generated by a deployed checkpoint and consumed by a learner that has already moved on. Write <span class="math">θ<sub>k</sub></span> for the trainer weights at deployment <span class="math">k</span>, <span class="math">μ<sub>k</sub></span> for the deployed policy — possibly quantized, running different kernels — and <span class="math">θ</span> for the current learner. The importance weight then decomposes exactly into two factors.</p>
-
-<p style="text-align:center"><span class="math">w = π<sub>θ</sub>(a|h) / μ<sub>k</sub>(a|h) = [ π<sub>θk</sub>(a|h) / μ<sub>k</sub>(a|h) ] × [ π<sub>θ</sub>(a|h) / π<sub>θk</sub>(a|h) ]</span></p>
-
-<p>The paragraph below is reproduced verbatim from a training-stability note shared with me. The wording, including its English terms and punctuation, is left untouched; I have not translated it.</p>
-
-<pre><code>推训diff是训练不稳定的最大因素，同时推训diff可以分解为推理/训练框架的diff + staleness带来的diff，前者基本是reducible的，可以通过对精度来缓解或者使用bitwise的推训框架，后者是irreducible的，而且只会随着训练规模的变大而进一步变大，需要比较稳定的算法来处理</code></pre>
-
-<pre><code>train/staleness/prompt_staleness_mean
-train/staleness/prompt_staleness_max</code></pre>
-
-<p>Two claims in that paragraph decide the design of the monitoring stack: the first term is described as reducible, the second as irreducible. The rest of this section is about why that distinction holds, what it costs, and why the second of those two metric names is the one that matters.</p>
+<p>A rollout is generated by one policy and consumed by another. Write <span class="math">θ<sub>k</sub></span> for the trainer weights at deployment <span class="math">k</span>, <span class="math">μ<sub>k</sub></span> for the deployed policy, possibly quantized and running different kernels, and <span class="math">θ</span> for the current learner.</p>
 
 <h3 id="twoterms">Two Terms in One Importance Weight</h3>
 
-<p><strong>Train/inference mismatch</strong> (<a href="https://appliedcompute.com/research/production-rl">Applied Compute 2026</a>) is <span class="math">π<sub>θk</sub>/μ<sub>k</sub></span>: the same weights, two implementations. It exists even in a fully synchronous system. BF16 mantissas, BF16 training against FP8 or NVFP4 serving, FP32 versus BF16 LM heads, non-batch-invariant reduction order, chunked prefill, and MoE routing flips all move the logprob of the same (<span class="math">h</span>, <span class="math">a</span>) pair. Its time shape is a trend.</p>
+<p>The importance weight decomposes exactly into two factors:</p>
 
-<p><strong>Staleness</strong> is <span class="math">r = π<sub>θ</sub>/π<sub>θk</sub></span>: the number of optimizer steps between sampling and consumption. With 16 weight updates per deployment, <span class="math">r</span> drifts away from 1 during a round and resets at each redeploy; asynchronous pipelining turns a 0→<span class="math">S</span> range into <span class="math">S</span>→2<span class="math">S</span>. Its time shape is a sawtooth. Two curves with different shapes cannot be repaired with the same intervention, which is the practical content of the decomposition.</p>
-
-<pre><code>w = pi(theta) / mu_k
-
-  term 1   pi(theta_k) / mu_k      engine diff  · reducible    · trend
-           fixed by     FP16 / FP32 logits, served logprobs,
-                        batch-invariant kernels, routing replay
-
-  term 2   pi(theta) / pi(theta_k) staleness    · irreducible  · sawtooth
-           bounded by  staleness caps, wait / drop / partial rollout,
-                       resync, KL and trust-region terms
-
-  TIS + PPO:   min(term1, c) × min(r·A, clip(r, 1−eps, 1+eps)·A)
-  c truncates the engine term; eps is the trust region on staleness</code></pre>
-
-<p>That last line is worth reading slowly. The truncation constant <span class="math">c</span> and the PPO clip <span class="math">ε</span> act on different factors; the primary source does not give their numerical values, and a separate “TIS: min(w, 2)” found in an engineering blog acts on the whole ratio and is not the same constant. Treating them as one knob is the most common way to choose the wrong fix.</p>
+<p style="text-align:center"><span class="math">w = π<sub>θ</sub>(a|h) / μ<sub>k</sub>(a|h) = [ π<sub>θk</sub>(a|h) / μ<sub>k</sub>(a|h) ] × [ π<sub>θ</sub>(a|h) / π<sub>θk</sub>(a|h) ]</span></p>
 
 <figure>
-<svg viewBox="0 0 720 260" role="img" aria-label="Two-term decomposition of the importance weight">
+<svg viewBox="0 0 720 256" role="img" aria-label="Two-term decomposition of the importance weight">
   <title>One importance weight, two independent terms</title>
-  <desc>A sampled trajectory feeds two boxes representing the engine difference and the policy-version difference, which multiply into the importance weight and are handled by two separate knobs.</desc>
-  <defs><marker id="a8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z"/></marker></defs>
+  <desc>A sampled trajectory feeds an engine-difference term and a policy-version term; their product is the importance weight, and each term has its own correction.</desc>
+  <defs><marker id="ar4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z"/></marker></defs>
   <text x="10" y="22" class="t-t">One importance weight, two independent terms</text>
-  <rect x="14" y="96" width="150" height="60" rx="3" class="bx"/>
-  <text x="89" y="120" text-anchor="middle" class="t-b">trajectory</text>
-  <text x="89" y="140" text-anchor="middle" class="t-s">sampled from μk</text>
-  <line x1="166" y1="116" x2="222" y2="72" class="ln" marker-end="url(#a8)"/>
-  <line x1="166" y1="136" x2="222" y2="152" class="ln" marker-end="url(#a8)"/>
-  <rect x="228" y="42" width="250" height="58" rx="3" class="bx-b"/>
-  <text x="353" y="66" text-anchor="middle" class="t-b">π(θk) / μk</text>
-  <text x="353" y="86" text-anchor="middle" class="t-s">engine diff · reducible · trend</text>
-  <rect x="228" y="126" width="250" height="58" rx="3" class="bx-p"/>
-  <text x="353" y="150" text-anchor="middle" class="t-b">π(θ) / π(θk)</text>
-  <text x="353" y="170" text-anchor="middle" class="t-s">staleness · irreducible · sawtooth</text>
-  <line x1="480" y1="72" x2="532" y2="112" class="ln" marker-end="url(#a8)"/>
-  <line x1="480" y1="152" x2="532" y2="132" class="ln" marker-end="url(#a8)"/>
-  <rect x="538" y="96" width="166" height="60" rx="3" class="bx-y"/>
-  <text x="621" y="120" text-anchor="middle" class="t-b">w = π(θ) / μk</text>
-  <text x="621" y="140" text-anchor="middle" class="t-s">product of the two</text>
-  <text x="228" y="212" class="t-s">c · TIS truncation on the engine term</text>
-  <text x="228" y="232" class="t-s">eps · PPO clip / trust region on staleness</text>
-  <text x="621" y="212" text-anchor="middle" class="t-s">two knobs</text>
-  <text x="360" y="252" text-anchor="middle" class="t-s">Conflating the terms selects the wrong correction.</text>
+  <rect x="14" y="96" width="140" height="56" rx="2" class="bx"/>
+  <text x="84" y="120" text-anchor="middle" class="t-b">trajectory</text>
+  <text x="84" y="139" text-anchor="middle" class="t-s">sampled from μk</text>
+  <line x1="156" y1="116" x2="212" y2="72" class="ln" marker-end="url(#ar4)"/>
+  <line x1="156" y1="134" x2="212" y2="152" class="ln" marker-end="url(#ar4)"/>
+  <rect x="218" y="42" width="240" height="58" rx="2" class="bx"/>
+  <text x="338" y="66" text-anchor="middle" class="t-b">π(θk) / μk</text>
+  <text x="338" y="86" text-anchor="middle" class="t-s">engine diff · reducible · trend</text>
+  <rect x="218" y="126" width="240" height="58" rx="2" class="bx-p"/>
+  <text x="338" y="150" text-anchor="middle" class="t-b">π(θ) / π(θk)</text>
+  <text x="338" y="170" text-anchor="middle" class="t-s">staleness · irreducible · sawtooth</text>
+  <line x1="460" y1="72" x2="512" y2="112" class="ln" marker-end="url(#ar4)"/>
+  <line x1="460" y1="152" x2="512" y2="132" class="ln" marker-end="url(#ar4)"/>
+  <rect x="518" y="96" width="186" height="56" rx="2" class="bx"/>
+  <text x="611" y="120" text-anchor="middle" class="t-b">w = π(θ) / μk</text>
+  <text x="611" y="139" text-anchor="middle" class="t-s">product of the two terms</text>
+  <text x="218" y="210" class="t-s">c · TIS truncation on the engine term</text>
+  <text x="218" y="230" class="t-s">ε · PPO clip / trust region on staleness</text>
+  <text x="611" y="210" text-anchor="middle" class="t-s">two knobs</text>
+  <text x="360" y="250" text-anchor="middle" class="t-s">The two terms have different shapes in time and different fixes.</text>
 </svg>
-<figcaption>The importance weight splits into an engine term and a policy-version term, and the two are controlled by different knobs. (Image source: Original diagram for this post).</figcaption>
+<figcaption>Decomposition of <span class="math">w</span> into an engine term and a policy-version term. TIS truncates the first; PPO clipping bounds the second. (Image source: Original diagram; decomposition from Applied Compute 2026).</figcaption>
+</figure>
+
+<p>Written as the per-token surrogate actually used, the two corrections are separate:</p>
+
+<pre><code># per-token surrogate with two separate corrections
+engine_ratio = pi_theta_k(a|h) / mu_k(a|h)
+stale_ratio  = pi_theta(a|h) / pi_theta_k(a|h)
+
+engine_term  = min(engine_ratio, c)
+policy_term  = min(stale_ratio * A,
+                   clip(stale_ratio, 1 - eps, 1 + eps) * A)
+
+surrogate    = engine_term * policy_term</code></pre>
+
+<p>The constant <span class="math">c</span> truncates the engine term; <span class="math">ε</span> is PPO's trust region on staleness. The primary source does not give their numerical values. A separate “min(w, 2)” found in an engineering blog acts on the whole ratio and is not the same constant.</p>
+
+<h3 id="shapes">A Trend and a Sawtooth</h3>
+
+<p><strong>Train/inference mismatch</strong> (<a href="https://appliedcompute.com/research/production-rl">Applied Compute 2026</a>) is <span class="math">π<sub>θk</sub>/μ<sub>k</sub></span>: the same weights, two implementations. It exists even in a fully synchronous system. BF16 mantissas, BF16 training against FP8 or NVFP4 serving, non-batch-invariant reduction order, chunked prefill and MoE routing flips all move the logprob of the same <span class="math">(h,a)</span> pair.</p>
+
+<p><strong>Staleness</strong> is <span class="math">r = π<sub>θ</sub>/π<sub>θk</sub></span>, the number of optimizer steps between sampling and consumption. With 16 weight updates per deployment, <span class="math">r</span> drifts away from 1 during a round and resets at each redeploy. Asynchronous pipelining turns 0→<span class="math">S</span> into <span class="math">S</span>→2<span class="math">S</span>.</p>
+
+<figure>
+<svg viewBox="0 0 720 276" role="img" aria-label="Engine difference trend and staleness sawtooth over training steps">
+  <title>Two difference curves with different time shapes</title>
+  <desc>Over several deployments, the engine difference declines slowly while the staleness difference rises in sawteeth and resets at each redeploy.</desc>
+  <text x="10" y="22" class="t-t">Two differences, two shapes in time</text>
+  <text x="10" y="44" class="t-s">|Δ log π|</text>
+  <line x1="70" y1="50" x2="70" y2="196" class="ln"/>
+  <line x1="70" y1="196" x2="690" y2="196" class="ln"/>
+  <text x="76" y="214" class="t-s">0</text><text x="286" y="214" class="t-s">step 200</text><text x="486" y="214" class="t-s">step 400</text><text x="630" y="214" class="t-s">step 600</text>
+  <text x="690" y="236" text-anchor="end" class="t-s">training step →</text>
+  <line x1="230" y1="50" x2="230" y2="196" class="ln-d"/>
+  <line x1="390" y1="50" x2="390" y2="196" class="ln-d"/>
+  <line x1="550" y1="50" x2="550" y2="196" class="ln-d"/>
+  <text x="234" y="62" class="t-s">redeploy</text><text x="394" y="62" class="t-s">redeploy</text><text x="554" y="62" class="t-s">redeploy</text>
+  <path d="M80,74 C240,86 440,104 680,118" class="ln"/>
+  <path d="M80,186 L226,96 L230,186 L386,96 L390,186 L546,96 L550,186 L680,102" class="ln-d"/>
+  <rect x="90" y="226" width="12" height="12" rx="1" class="bx"/><text x="108" y="236" class="t-s">engine · slow trend</text>
+  <rect x="330" y="226" width="12" height="12" rx="1" class="bx-p"/><text x="348" y="236" class="t-s">staleness · sawtooth</text>
+  <text x="360" y="266" text-anchor="middle" class="t-s">One shape cannot be repaired with the other shape's intervention.</text>
+</svg>
+<figcaption>The engine difference is a slowly declining trend; staleness is a sawtooth that resets at every redeploy. (Image source: Original diagram; shapes from Applied Compute 2026).</figcaption>
 </figure>
 
 <h3 id="reducible">Reducible and Irreducible</h3>
 
-<p>The distinction is not about how hard a fix is. It is about whether the difference can be made to vanish by making the two implementations agree.</p>
+<p>The distinction is not about how hard a fix is. It is about whether the difference vanishes when the two implementations agree.</p>
 
 <ul>
-<li><strong>Reducible.</strong> Match precision, compute logits in FP32, request the logprobs actually used by the serving engine, use batch-invariant kernels, replay MoE routing decisions, and store original token IDs rather than re-tokenizing. One reported demonstration found 80 distinct completions out of 1000 temperature-zero samples of the same model with non-batch-invariant kernels, and 0 after the kernels were fixed.</li>
-<li><strong>Irreducible.</strong> Queueing, several optimizer steps per deployment, long generations, and one deployment serving many updates. These can be bounded — staleness caps, waiting instead of dropping, admission-side control, partial rollout, resynchronization — but cannot be made zero without giving up asynchronous training.</li>
+<li><strong>Reducible.</strong> Match precision, compute logits in FP32, request the logprobs actually used by the serving engine, use batch-invariant kernels, replay MoE routing decisions, and store original token IDs rather than re-tokenizing. One reported demonstration found 80 distinct completions out of 1000 temperature-zero samples with non-batch-invariant kernels, and 0 after the kernels were fixed.</li>
+<li><strong>Irreducible.</strong> Queueing, several optimizer steps per deployment, long generations, and one deployment serving many updates. These can be bounded by staleness caps, waiting instead of dropping, admission-side control, partial rollout and resynchronization, but not made zero without giving up asynchronous training.</li>
 </ul>
 
-<p>Two negative results make the boundary concrete. Re-tokenizing a stored trajectory degrades the run even when staleness is zero, because the action sequence itself changed; the error was never about age. And restarting from a checkpoint a few deployments back, with shuffling, a fresh optimizer and a larger batch, still collapses immediately — the failure is progressive loss of plasticity, not one bad batch. Stability here is a property of the end-to-end run.</p>
+<p>Re-tokenizing a stored trajectory degrades the run even when staleness is zero, because the action sequence itself changed. Restarting from a checkpoint a few deployments back, with shuffling, a fresh optimizer and a larger batch, still collapses immediately. Stability here is a property of the end-to-end run.</p>
 
 <h3 id="tails">Tails, Not Means</h3>
 
-<p><strong>Prompt staleness</strong> is measured per prompt because RL schedulers group responses by prompt: a group is ready only when its slowest response finishes. In one reported 8B setup with roughly 150 seconds between weight synchronizations, 2K-token responses give <span class="math">s = 0</span>, 8K gives <span class="math">s = 1</span>, and 32K gives <span class="math">s = 4</span>. A threshold of 2 together with dropping therefore deletes almost all 32K responses and truncates effective training length to about 16K. That is a length-dependent bias, not a random loss of data.</p>
-
-<p>This is why the two metric names above are not interchangeable. The mean of a distribution with a long right tail stays quiet while the tail moves first. The monitoring rule from a secondary survey is “alert on tails and trends, not means”: per-token log-ratio max and high quantiles, low-probability buckets, sequence-level maxima, KL, effective sample size, clip fraction. In one reported RLVR run, a loss spike, a sampler–trainer KL spike and a reward collapse occur together at step 318; with importance weighting KL ≈ 0.001, and with bitwise-identical training KL = 0. I did not verify these numbers against the primary experiment and label them as second-hand.</p>
+<p><strong>Prompt staleness</strong> is measured per prompt because RL schedulers group responses by prompt. A group is ready only when its slowest response finishes. In one reported 8B setup with roughly 150 seconds between weight synchronizations, 2K-token responses give <span class="math">s = 0</span>, 8K gives <span class="math">s = 1</span>, and 32K gives <span class="math">s = 4</span>.</p>
 
 <figure>
-<svg viewBox="0 0 720 280" role="img" aria-label="Staleness by response length and mean versus max">
-  <title>Long answers are dropped and tails move before means</title>
-  <desc>Left panel shows staleness growing with response length and a threshold that deletes the longest answers. Right panel shows a flat mean curve beside a spiky maximum curve.</desc>
+<svg viewBox="0 0 720 274" role="img" aria-label="Staleness by response length and mean versus max over steps">
+  <title>Long answers are dropped and tails move first</title>
+  <desc>Left panel is a bar chart of staleness by response length with a threshold line. Right panel plots a flat mean curve beside a spiky maximum curve.</desc>
   <text x="10" y="22" class="t-t">Dropping stale samples deletes long answers</text>
-  <text x="20" y="46" class="t-s">staleness s by response length</text>
-  <line x1="40" y1="56" x2="40" y2="200" class="ln"/>
-  <line x1="40" y1="200" x2="340" y2="200" class="ln"/>
-  <rect x="70" y="192" width="60" height="8" rx="2" class="bx-b"/>
-  <rect x="150" y="165" width="60" height="35" rx="2" class="bx-b"/>
-  <rect x="240" y="60" width="60" height="140" rx="2" class="bx-p"/>
-  <line x1="46" y1="130" x2="334" y2="130" class="ln-d"/>
-  <text x="50" y="126" class="t-s">threshold s = 2</text>
-  <text x="100" y="218" text-anchor="middle" class="t-s">2K · s=0</text>
-  <text x="180" y="218" text-anchor="middle" class="t-s">8K · s=1</text>
-  <text x="270" y="218" text-anchor="middle" class="t-s">32K · s=4</text>
-  <text x="270" y="238" text-anchor="middle" class="t-s">almost all dropped</text>
-  <text x="390" y="46" class="t-s">mean stays quiet · max moves first</text>
-  <line x1="390" y1="56" x2="390" y2="200" class="ln"/>
-  <line x1="390" y1="200" x2="700" y2="200" class="ln"/>
-  <text x="398" y="80" class="t-s">mean</text>
+  <text x="20" y="46" class="t-s">staleness s</text>
+  <line x1="46" y1="54" x2="46" y2="196" class="ln"/>
+  <line x1="46" y1="196" x2="340" y2="196" class="ln"/>
+  <text x="20" y="68" class="t-s">4</text><line x1="40" y1="64" x2="46" y2="64" class="ln"/>
+  <text x="20" y="132" class="t-s">2</text><line x1="40" y1="128" x2="46" y2="128" class="ln"/>
+  <text x="20" y="192" class="t-s">0</text>
+  <rect x="76" y="188" width="56" height="8" rx="2" class="bx"/>
+  <rect x="156" y="160" width="56" height="36" rx="2" class="bx"/>
+  <rect x="246" y="64" width="56" height="132" rx="2" class="bx-p"/>
+  <line x1="50" y1="128" x2="332" y2="128" class="ln-d"/>
+  <text x="54" y="124" class="t-s">threshold s = 2</text>
+  <text x="104" y="214" text-anchor="middle" class="t-s">2K · 0</text>
+  <text x="184" y="214" text-anchor="middle" class="t-s">8K · 1</text>
+  <text x="274" y="214" text-anchor="middle" class="t-s">32K · 4</text>
+  <text x="274" y="232" text-anchor="middle" class="t-s">almost all dropped</text>
+  <text x="390" y="46" class="t-s">prompt staleness over steps</text>
+  <line x1="390" y1="54" x2="390" y2="196" class="ln"/>
+  <line x1="390" y1="196" x2="700" y2="196" class="ln"/>
+  <text x="396" y="80" class="t-s">mean</text>
   <path d="M440,92 L690,92" class="ln"/>
-  <text x="398" y="146" class="t-s">max</text>
-  <path d="M440,160 L470,155 L500,163 L530,122 L560,158 L590,148 L620,168 L650,112 L690,158" class="ln"/>
+  <text x="396" y="146" class="t-s">max</text>
+  <path d="M440,160 L470,155 L500,163 L530,122 L560,158 L590,148 L620,168 L650,112 L690,158" class="ln-d"/>
   <line x1="396" y1="122" x2="694" y2="122" class="ln-d"/>
-  <text x="560" y="222" text-anchor="middle" class="t-s">one prompt is ready when its slowest response is</text>
-  <text x="360" y="262" text-anchor="middle" class="t-s">A length-dependent drop changes what the model is trained on.</text>
+  <text x="545" y="216" text-anchor="middle" class="t-s">a prompt waits for its slowest response</text>
+  <text x="360" y="258" text-anchor="middle" class="t-s">A length-dependent drop changes what the model is trained on.</text>
 </svg>
-<figcaption>Staleness grows with response length, so a fixed threshold drops long answers; the maximum curve exposes the tail that the mean hides. (Image source: Original diagram for this post).</figcaption>
+<figcaption>Staleness grows with response length, so a fixed threshold drops long answers. The mean stays quiet while the maximum moves first. (Image source: Original diagram; numbers from an engineering note on asynchronous RL).</figcaption>
 </figure>
+
+<p>The monitoring rule is to alert on tails and trends, not means: per-token log-ratio max and high quantiles, low-probability buckets, sequence-level maxima, KL, effective sample size, clip fraction. In one reported RLVR run, a loss spike, a sampler–trainer KL spike and a reward collapse occur together at step 318; with importance weighting KL ≈ 0.001, and with bitwise-identical training KL = 0. I did not verify these numbers against the primary experiment.</p>
 
 <h2 id="cases">Case Studies</h2>
 
 <h3 id="delphi">Delphi: A Fit That Failed to Travel</h3>
 
-<p>The Delphi study is the clearest public account of a ladder failing and then being repaired. The first recipe fitted seven IsoFLOP buckets between 3×10<sup>18</sup> and 3×10<sup>20</sup> FLOPs and looked clean. At 10<sup>22</sup> FLOPs the holdout missed the prediction by 2.5%; at 10<sup>23</sup> FLOPs it diverged. The diagnosis was not the functional form: batch size had been scaled with token horizon to keep the step count roughly constant, which pushed the learning rate too high, and weight decay was fixed at 0.1 across all rungs.</p>
+<p><a href="https://openathena.ai/blog/delphi/">Delphi</a> fitted seven IsoFLOP buckets between 3×10<sup>18</sup> and 3×10<sup>20</sup> FLOPs. The fit looked clean. At 10<sup>22</sup> FLOPs the holdout missed the prediction by 2.5%; at 10<sup>23</sup> FLOPs it diverged.</p>
 
-<p>The team refused to rescue the single failing run and instead repaired the parts of the recipe that degraded with token horizon: AdamH, which makes weight decay disappear; a token-horizon learning-rate factor <span class="math">(T<sub>0</sub>/T)<sup>0.3</sup></span>; and retuned <span class="math">β<sub>1</sub></span>, <span class="math">β<sub>2</sub></span>, <span class="math">ε</span> and gradient-norm clipping. Three holdouts then landed at +0.5%, +0.2% and +0.2%, and the pre-registered 10<sup>23</sup> FLOP run (25B parameters, 600B tokens) came in at 0.2% error — about 300× past the largest fitted point. Bootstrap confidence intervals widened from ±0.5% at 10<sup>21</sup> to ±4% at 10<sup>23</sup>, while three-seed scatter stayed near 0.1%.</p>
+<p>The diagnosis was not the functional form. Batch size had been scaled with token horizon to keep the step count roughly constant, which pushed the learning rate too high, and weight decay was fixed at 0.1 across all rungs. The team refused to rescue the single failing run and repaired the parts of the recipe that degraded with token horizon: AdamH, which makes weight decay disappear, a token-horizon factor <span class="math">(T<sub>0</sub>/T)<sup>0.3</sup></span>, and retuned <span class="math">β<sub>1</sub></span>, <span class="math">β<sub>2</sub></span>, <span class="math">ε</span> and gradient-norm clipping.</p>
 
 <figure>
-<svg viewBox="0 0 720 300" role="img" aria-label="Delphi fit region and holdouts for two recipes">
+<svg viewBox="0 0 720 292" role="img" aria-label="Delphi fit line with holdouts and confidence interval">
   <title>The fit did not change shape; the recipe did</title>
-  <desc>A power-law line fitted on seven small buckets, with three holdouts. The first recipe misses at high compute and diverges; the second recipe lands on the line.</desc>
+  <desc>A straight power-law fit on log-log axes with seven fitted points, three holdouts, a widening confidence band, and markers for the first failed recipe.</desc>
   <text x="10" y="22" class="t-t">Same bowls, different transferability</text>
-  <text x="10" y="44" class="t-s">loss ↑</text>
-  <line x1="60" y1="45" x2="60" y2="245" class="ln"/>
-  <line x1="60" y1="245" x2="690" y2="245" class="ln"/>
-  <path d="M75,70 L680,215" class="ln"/>
-  <rect x="86" y="67" width="9" height="9" rx="1" class="bx-b"/>
-  <rect x="121" y="75" width="9" height="9" rx="1" class="bx-b"/>
-  <rect x="156" y="83" width="9" height="9" rx="1" class="bx-b"/>
-  <rect x="191" y="92" width="9" height="9" rx="1" class="bx-b"/>
-  <rect x="226" y="100" width="9" height="9" rx="1" class="bx-b"/>
-  <rect x="261" y="109" width="9" height="9" rx="1" class="bx-b"/>
-  <rect x="296" y="117" width="9" height="9" rx="1" class="bx-b"/>
-  <line x1="330" y1="45" x2="330" y2="245" class="ln-d"/>
-  <text x="338" y="58" class="t-s">holdout →</text>
-  <rect x="416" y="148" width="10" height="10" rx="1" class="bx-w"/>
-  <rect x="536" y="177" width="10" height="10" rx="1" class="bx-w"/>
-  <rect x="656" y="206" width="10" height="10" rx="1" class="bx-w"/>
-  <text x="421" y="140" text-anchor="middle" class="t-s">+0.5%</text>
-  <text x="541" y="169" text-anchor="middle" class="t-s">+0.2%</text>
-  <text x="661" y="198" text-anchor="middle" class="t-s">+0.2%</text>
-  <rect x="536" y="142" width="10" height="10" rx="1" class="bx-p"/>
-  <rect x="656" y="150" width="10" height="10" rx="1" class="bx-p"/>
-  <text x="541" y="134" text-anchor="middle" class="t-s">2.5% off</text>
-  <text x="661" y="142" text-anchor="middle" class="t-s">diverged</text>
-  <text x="200" y="268" text-anchor="middle" class="t-s">fit: 3×10^18 – 3×10^20</text>
-  <text x="421" y="268" text-anchor="middle" class="t-s">10^21</text>
-  <text x="541" y="268" text-anchor="middle" class="t-s">10^22</text>
-  <text x="661" y="268" text-anchor="middle" class="t-s">10^23</text>
-  <text x="360" y="290" text-anchor="middle" class="t-s">Open = attempt 2 · soft rose = attempt 1 · the fitted line barely moved</text>
+  <text x="10" y="44" class="t-s">loss</text>
+  <line x1="60" y1="46" x2="60" y2="238" class="ln"/>
+  <line x1="60" y1="238" x2="690" y2="238" class="ln"/>
+  <path d="M75,66 L680,206" class="ln"/>
+  <path d="M75,60 L680,196" class="ln-d"/>
+  <path d="M75,72 L680,216" class="ln-d"/>
+  <rect x="86" y="65" width="9" height="9" rx="1" class="bx"/><rect x="121" y="73" width="9" height="9" rx="1" class="bx"/>
+  <rect x="156" y="81" width="9" height="9" rx="1" class="bx"/><rect x="191" y="90" width="9" height="9" rx="1" class="bx"/>
+  <rect x="226" y="98" width="9" height="9" rx="1" class="bx"/><rect x="261" y="107" width="9" height="9" rx="1" class="bx"/>
+  <rect x="296" y="115" width="9" height="9" rx="1" class="bx"/>
+  <line x1="330" y1="46" x2="330" y2="238" class="ln-d"/>
+  <text x="336" y="58" class="t-s">holdout →</text>
+  <rect x="416" y="143" width="10" height="10" rx="1" class="bx-w"/>
+  <rect x="536" y="172" width="10" height="10" rx="1" class="bx-w"/>
+  <rect x="656" y="201" width="10" height="10" rx="1" class="bx-w"/>
+  <text x="421" y="135" text-anchor="middle" class="t-s">+0.5%</text>
+  <text x="541" y="164" text-anchor="middle" class="t-s">+0.2%</text>
+  <text x="661" y="193" text-anchor="middle" class="t-s">+0.2%</text>
+  <rect x="536" y="137" width="10" height="10" rx="1" class="bx-p"/>
+  <rect x="656" y="145" width="10" height="10" rx="1" class="bx-p"/>
+  <text x="541" y="129" text-anchor="middle" class="t-s">2.5% off</text>
+  <text x="661" y="137" text-anchor="middle" class="t-s">diverged</text>
+  <text x="200" y="258" text-anchor="middle" class="t-s">fit: 3×10^18 – 3×10^20</text>
+  <text x="421" y="258" text-anchor="middle" class="t-s">10^21</text>
+  <text x="541" y="258" text-anchor="middle" class="t-s">10^22</text>
+  <text x="661" y="258" text-anchor="middle" class="t-s">10^23</text>
+  <text x="600" y="278" text-anchor="middle" class="t-s">compute (FLOPs, log) →</text>
+  <text x="240" y="278" text-anchor="middle" class="t-s">dashed = bootstrap CI, ±0.5% → ±4%</text>
 </svg>
-<figcaption>The fitted power law and three holdouts for two recipes. The bowls kept their shape; what changed was whether the recipe survived a longer token horizon. (Image source: Original diagram for this post).</figcaption>
+<figcaption>Fitted power law and three holdouts. Open squares are the repaired recipe, filled rose squares the first recipe; the dashed lines widen from ±0.5% to ±4%. (Image source: Original diagram; results from Marin / Delphi 2026).</figcaption>
 </figure>
 
-<p class="note">A detail that is easy to miss: the second recipe's IsoFLOP bowls were lower than the first's at overlapping points but had nearly the same shape. The payoff was not a new compute-optimal allocation. It was transferability.</p>
+<p>The repaired recipe's IsoFLOP bowls were lower than the first's at overlapping points but had nearly the same shape. Three holdouts then landed at +0.5%, +0.2% and +0.2%, and the pre-registered 10<sup>23</sup> FLOP run came in at 0.2% error, about 300× past the largest fitted point.</p>
 
 <h3 id="hero">A Hero Run and Its Envelope</h3>
 
-<p><a href="https://github.com/marin-community/marin/issues/8435">Marin issue #8435</a> documents a 535B-total / 22.76B-active MoE trained on 18.0T tokens, with five ladder rungs costing about 1% of the hero compute. The ladder's output was a prediction at every 5% of training progress, not a single terminal loss: dropless Paloma macro was predicted at 2.039 and measured at 1.982. The first ~65% of the run tracked the prediction; later gains came from a context extension and a datamix update that the prediction did not include.</p>
-
-<p>The same instrument found a stability problem before the flagship. In an earlier run, the ladder's gradient norm grew beyond 4 when the token horizon was scaled up, which led to a logit z-loss (10<sup>−4</sup>, folded into cross-entropy); an ablation showed that without it, high-batch runs diverge mid-training. The ladder also supplies the baseline that tells you a rise over the first 25%–40% of training is normal and should not be treated as a fault.</p>
+<p><a href="https://github.com/marin-community/marin/issues/8435">Marin issue #8435</a> documents a 535B-total / 22.76B-active MoE trained on 18.0T tokens. Five ladder rungs cost about 1% of the hero compute and produced a prediction at every 5% of training progress, not a single terminal loss.</p>
 
 <figure>
-<svg viewBox="0 0 720 270" role="img" aria-label="Ladder prediction envelope and hero trajectory">
+<svg viewBox="0 0 720 280" role="img" aria-label="Ladder prediction band and hero loss trajectory">
   <title>A ladder predicts a trajectory, not one number</title>
-  <desc>A dashed prediction band with a solid hero loss curve that tracks it for the first two thirds and then improves faster.</desc>
+  <desc>A dashed prediction band with a solid hero loss curve that tracks it for the first two thirds and then improves faster, with progress ticks.</desc>
   <text x="10" y="22" class="t-t">The ladder gives an envelope over the whole run</text>
-  <text x="10" y="44" class="t-s">loss ↑</text>
-  <line x1="60" y1="45" x2="60" y2="220" class="ln"/>
-  <line x1="60" y1="220" x2="690" y2="220" class="ln"/>
-  <path d="M70,60 C220,90 420,150 680,195" class="ln-d"/>
-  <path d="M70,75 C220,105 420,165 680,210" class="ln-d"/>
-  <path d="M70,68 C220,98 400,150 500,175 C580,196 640,206 680,213" class="ln" style="stroke-width:2.2"/>
-  <line x1="480" y1="45" x2="480" y2="220" class="ln-d"/>
+  <text x="10" y="44" class="t-s">loss</text>
+  <line x1="60" y1="46" x2="60" y2="210" class="ln"/>
+  <line x1="60" y1="210" x2="690" y2="210" class="ln"/>
+  <text x="70" y="228" class="t-s">0%</text><text x="230" y="228" class="t-s">25%</text><text x="400" y="228" class="t-s">50%</text><text x="560" y="228" class="t-s">75%</text><text x="650" y="228" class="t-s">100%</text>
+  <text x="690" y="246" text-anchor="end" class="t-s">training progress →</text>
+  <path d="M70,60 C220,90 420,150 680,185" class="ln-d"/>
+  <path d="M70,75 C220,105 420,165 680,200" class="ln-d"/>
+  <path d="M70,68 C220,98 400,150 500,172 C580,193 640,202 680,206" class="ln" style="stroke-width:2.2"/>
+  <line x1="480" y1="46" x2="480" y2="210" class="ln-d"/>
   <text x="486" y="58" class="t-s">context extension + datamix</text>
-  <text x="100" y="52" class="t-s">ladder prediction band</text>
-  <text x="600" y="200" class="t-s">hero</text>
-  <text x="120" y="242" class="t-s">0% training progress</text>
-  <text x="620" y="242" class="t-s">100%</text>
-  <text x="360" y="262" text-anchor="middle" class="t-s">First ~65% tracks the envelope; afterwards the hero improves faster than predicted.</text>
+  <text x="100" y="54" class="t-s">ladder prediction band</text>
+  <text x="360" y="268" text-anchor="middle" class="t-s">Solid: hero run; dashed: ladder prediction band.</text>
 </svg>
-<figcaption>Five small rungs produce a trajectory envelope; deviation from it is a diagnostic signal rather than a failed prediction. (Image source: Original diagram for this post).</figcaption>
+<figcaption>Five small rungs produce a trajectory envelope. The first ~65% tracks the prediction; later gains came from a context extension and a datamix update the prediction did not include. Dropless Paloma macro loss: predicted 2.039, measured 1.982. (Image source: Original diagram; results from Marin #8435).</figcaption>
 </figure>
+
+<p>In an earlier run the ladder's gradient norm grew beyond 4 when the token horizon was scaled up, which led to a logit z-loss of 10<sup>−4</sup> folded into cross-entropy. An ablation showed that without it, high-batch runs diverge mid-training. The same ladder supplies the baseline that tells you a rise over the first 25%–40% of training is normal.</p>
 
 <h3 id="engram">Engram and the U-Shaped Budget</h3>
 
-<p><strong>Conditional memory</strong> (<a href="https://arxiv.org/abs/2601.07372">DeepSeek / PKU 2026</a>) adds static lookup as a second sparse axis alongside MoE: vocabulary normalization, suffix N-grams, multi-head hashing, a context gate, and a short depthwise convolution, inserted at layers 2 and 15 in Engram-27B. The question it answers is not “does memory help” but “how should a fixed inactive parameter budget be split between conditional computation and lookup”.</p>
-
-<p>Define <span class="math">ρ</span> as the share of the inactive sparse budget given to MoE, so <span class="math">ρ = 1</span> is pure MoE. At both 2×10<sup>20</sup> and 6×10<sup>20</sup> FLOPs, validation loss against <span class="math">ρ</span> is U-shaped, with the minimum at <span class="math">ρ ≈ 0.75–0.80</span> — that is, 20%–25% of the inactive budget to Engram. In the 10B regime, validation loss moves from 1.7248 to 1.7109. Mechanistically, CKA places layer 5 of Engram-27B near layer 12 of MoE-27B: static local composition is offloaded to a table, freeing trunk depth. Consistently, the largest gains are on BBH, ARC, code and math rather than on knowledge tasks. The experimental ceiling is Engram-40B trained on 262B tokens, which the authors describe as likely under-trained.</p>
+<p><strong>Conditional memory</strong> (<a href="https://arxiv.org/abs/2601.07372">DeepSeek / PKU 2026</a>) adds static lookup as a second sparse axis alongside MoE: vocabulary normalization, suffix N-grams, multi-head hashing, a context gate and a short depthwise convolution, inserted at layers 2 and 15 in Engram-27B. The question is not whether memory helps but how a fixed inactive parameter budget should be split.</p>
 
 <figure>
-<svg viewBox="0 0 720 270" role="img" aria-label="U-shaped loss against the sparse budget allocation">
+<svg viewBox="0 0 720 288" role="img" aria-label="U-shaped validation loss against the MoE budget share">
   <title>The allocation between MoE and Engram has an interior optimum</title>
-  <desc>Two U-shaped curves of validation loss against rho, with a minimum near rho equal to 0.8, at two compute budgets.</desc>
+  <desc>Two U-shaped curves of validation loss against rho at two compute budgets, with axis ticks, a minimum marker and endpoint values.</desc>
   <text x="10" y="22" class="t-t">Neither pure MoE nor pure memory is optimal</text>
-  <text x="10" y="44" class="t-s">validation loss ↑</text>
-  <line x1="70" y1="45" x2="70" y2="220" class="ln"/>
-  <line x1="70" y1="220" x2="690" y2="220" class="ln"/>
+  <text x="10" y="44" class="t-s">validation loss</text>
+  <line x1="70" y1="46" x2="70" y2="222" class="ln"/>
+  <line x1="70" y1="222" x2="690" y2="222" class="ln"/>
+  <text x="20" y="66" class="t-s">1.73</text><line x1="64" y1="62" x2="70" y2="62" class="ln"/>
+  <text x="20" y="152" class="t-s">1.71</text><line x1="64" y1="148" x2="70" y2="148" class="ln"/>
+  <text x="90" y="240" class="t-s">0</text><text x="280" y="240" class="t-s">0.25</text><text x="410" y="240" class="t-s">0.50</text><text x="546" y="240" class="t-s">0.75</text><text x="660" y="240" class="t-s">1.0</text>
+  <text x="690" y="258" text-anchor="end" class="t-s">ρ · MoE share of inactive budget →</text>
   <path d="M90,70 Q717,290 660,90" class="ln"/>
   <path d="M90,90 Q717,310 660,110" class="ln-d"/>
-  <line x1="546" y1="45" x2="546" y2="220" class="ln-d"/>
+  <line x1="546" y1="46" x2="546" y2="222" class="ln-d"/>
   <rect x="542" y="181" width="8" height="8" rx="1" class="bx-p"/>
   <rect x="652" y="86" width="8" height="8" rx="1" class="bx-p"/>
   <text x="546" y="40" text-anchor="middle" class="t-s">ρ ≈ 0.75–0.80</text>
   <text x="546" y="174" text-anchor="middle" class="t-s">1.7109</text>
-  <text x="640" y="78" text-anchor="middle" class="t-s">1.7248 · pure MoE</text>
-  <text x="90" y="240" class="t-s">0 · pure Engram</text>
-  <text x="660" y="240" text-anchor="middle" class="t-s">1 · pure MoE</text>
-  <text x="360" y="260" text-anchor="middle" class="t-s">solid: 6×10^20 FLOPs · dashed: 2×10^20 FLOPs · ρ is a share of the inactive budget</text>
+  <text x="628" y="78" text-anchor="middle" class="t-s">1.7248</text>
+  <text x="110" y="62" class="t-s">6×10^20 FLOPs · solid</text>
+  <text x="110" y="80" class="t-s">2×10^20 FLOPs · dashed</text>
+  <text x="360" y="282" text-anchor="middle" class="t-s">Both curves have an interior minimum; the pure-MoE and pure-memory ends are worse.</text>
 </svg>
-<figcaption>Validation loss against the MoE share of the inactive sparse budget, at two compute points. Both curves have an interior minimum. (Image source: Original diagram for this post).</figcaption>
+<figcaption>Validation loss against the MoE share <span class="math">ρ</span> of the inactive sparse budget at two compute points. Both curves have an interior minimum near 0.8, where loss falls from 1.7248 to 1.7109. (Image source: Original diagram; numbers from DeepSeek-AI 2026).</figcaption>
 </figure>
 
-<p>This is the clearest reason an architectural change needs a ladder rather than an ablation. <a href="https://arxiv.org/abs/2501.12370">Abnar et al. 2025</a> show that the optimal MoE sparsity <span class="math">S*</span> is a function of both <span class="math">N</span> and <span class="math">C</span> — at fixed <span class="math">N</span> it decreases with compute, while at fixed compute it rises with <span class="math">N</span> — and that pretraining-optimal sparsity can be worse on downstream reasoning at equal perplexity. <a href="https://arxiv.org/abs/2402.07871">Krajewski et al. 2024</a> show that expert granularity has its own optimum and that MoE's compute advantage over dense grows from about 20× at 10<sup>20</sup> FLOPs to more than 40× beyond 10<sup>25</sup> FLOPs. An optimum measured at one scale is not a constant.</p>
+<p>CKA places layer 5 of Engram-27B near layer 12 of MoE-27B: static local composition is offloaded to a table, freeing trunk depth. Consistently, the largest gains are on BBH, ARC, code and math rather than knowledge tasks. The experimental ceiling is Engram-40B trained on 262B tokens, which the authors describe as likely under-trained.</p>
 
-<h3 id="taskacc">Task Accuracy from a Tiny Ladder</h3>
-
-<p>The Ai2 study is a useful control on what a ladder is allowed to claim. Its 16 models cost 3.2% of the 7B-4T target and 1.3% of the 13B-5T target — under 1.0% of the two combined — yet predicted four low-variance tasks within 2 points by inserting an intermediate quantity. The direct single-step fit was off by more than 30 points, and using FLOPs instead of (<span class="math">N</span>, <span class="math">D</span>) made every error worse because it cannot distinguish a compute-optimal model from an over-trained one at equal FLOPs. The result is conditional on multiple-choice formats, 5-shot evaluation and low-variance tasks; the eight-task average error was 3.8–4.2 points, and a 32B-6T extrapolation was 5.81 points.</p>
+<p><a href="https://arxiv.org/abs/2501.12370">Abnar et al. 2025</a> show that the optimal MoE sparsity <span class="math">S*</span> is a function of both <span class="math">N</span> and <span class="math">C</span>, and that pretraining-optimal sparsity can be worse on downstream reasoning at equal perplexity. <a href="https://arxiv.org/abs/2402.07871">Krajewski et al. 2024</a> show that expert granularity has its own optimum and that MoE's compute advantage over dense grows from about 20× at 10<sup>20</sup> FLOPs to more than 40× beyond 10<sup>25</sup> FLOPs. An optimum measured at one scale is not a constant.</p>
 
 <h3 id="video">Video Diffusion: A Third Axis</h3>
 
-<p>Carrying a language-model ladder into video generation is a category error unless three things are re-fitted. <a href="https://arxiv.org/abs/2411.17470">Precise scaling laws for video DiTs</a> first fit optimal batch size and learning rate as functions of (<span class="math">T</span>, <span class="math">N</span>); with fixed suboptimal hyperparameters, the predicted optimal model-scale slope was off by 30.26%, and after calibration by 3.57%. <a href="https://arxiv.org/abs/2608.28404">A 5,500-hour driving study</a> fits three separate power laws and finds the exposure exponent <span class="math">α<sub>D</sub> ≈ 0.74</span> far steeper than the model exponent <span class="math">α<sub>N</sub> = 0.2125</span>; a 9B model predicted at 0.0753 was measured at 0.0781, a 3.6% relative error from fits up to 1.1B. <a href="https://www.dyna.co/dyna-2">Dyna-2</a> makes data hours the only varying rung — 1k / 10k / 100k / 1M hours — while holding model and compute fixed.</p>
+<p><a href="https://arxiv.org/abs/2411.17470">Precise scaling laws for video DiTs</a> first fit optimal batch size and learning rate as functions of <span class="math">(T,N)</span>. With fixed suboptimal hyperparameters, the predicted optimal model-scale slope was off by 30.26%; after calibration, by 3.57%.</p>
 
-<p><a href="https://arxiv.org/abs/2403.03206">SD3</a> supplies the caution about the predicted quantity: validation loss decreases smoothly with scale and correlates with GenEval, human preference and T2I-CompBench, including for video models, but correlation is not a closed-form conversion to quality. <a href="https://arxiv.org/abs/2607.28611">Chimera</a> reports different compute-optimal exponents for images (<span class="math">N<sub>opt</sub> ∝ C<sup>0.48–0.52</sup></span>) and video (<span class="math">C<sup>0.53–0.56</sup></span>). Fit the hyperparameters, then the loss, then the allocation — in that order.</p>
+<p><a href="https://arxiv.org/abs/2608.28404">A 5,500-hour driving study</a> fits three separate power laws and finds the exposure exponent <span class="math">α<sub>D</sub> ≈ 0.74</span> far steeper than the model exponent <span class="math">α<sub>N</sub> = 0.2125</span>. A 9B model predicted at 0.0753 was measured at 0.0781, a 3.6% relative error from fits up to 1.1B. <a href="https://www.dyna.co/dyna-2">Dyna-2</a> makes data hours the only varying rung: 1k / 10k / 100k / 1M hours, with model and compute fixed.</p>
 
 <figure>
-<svg viewBox="0 0 720 260" role="img" aria-label="Three scaling axes with different exponents">
+<svg viewBox="0 0 720 266" role="img" aria-label="Three scaling axes with different slopes on log-log axes">
   <title>Model size, exposure, and compute are three different axes</title>
-  <desc>Three straight lines on log-log axes with different slopes, illustrating that model size, training exposure, and compute do not buy loss at the same rate.</desc>
+  <desc>Three straight lines on log-log axes with different slopes, tick marks and labels for the model, compute and exposure exponents.</desc>
   <text x="10" y="22" class="t-t">Three axes, three slopes</text>
-  <text x="10" y="44" class="t-s">loss ↑</text>
-  <line x1="60" y1="45" x2="60" y2="210" class="ln"/>
-  <line x1="60" y1="210" x2="690" y2="210" class="ln"/>
+  <text x="10" y="44" class="t-s">loss (log)</text>
+  <line x1="70" y1="46" x2="70" y2="196" class="ln"/>
+  <line x1="70" y1="196" x2="690" y2="196" class="ln"/>
+  <text x="76" y="214" class="t-s">1e18</text><text x="256" y="214" class="t-s">1e20</text><text x="436" y="214" class="t-s">1e22</text><text x="616" y="214" class="t-s">1e24</text>
+  <text x="690" y="232" text-anchor="end" class="t-s">resource (log) →</text>
   <path d="M80,60 L520,120" class="ln"/>
   <path d="M80,60 L520,142" class="ln-d"/>
   <path d="M80,60 L520,170" class="ln"/>
   <text x="536" y="124" class="t-s">αN = 0.2125 · model size</text>
   <text x="536" y="146" class="t-s">compute</text>
   <text x="536" y="174" class="t-s">αD ≈ 0.74 · exposure</text>
-  <text x="620" y="232" text-anchor="middle" class="t-s">log resource →</text>
-  <text x="360" y="250" text-anchor="middle" class="t-s">Calibrate batch size and learning rate before fitting any of these lines.</text>
+  <text x="360" y="256" text-anchor="middle" class="t-s">Calibrate batch size and learning rate before fitting any of these lines.</text>
 </svg>
-<figcaption>Model size, exposure, and compute buy loss at different rates; the slopes are only comparable after hyperparameters are calibrated. (Image source: Original diagram for this post).</figcaption>
+<figcaption>Model size, exposure and compute buy loss at different rates. The slopes are only comparable after hyperparameters are calibrated. (Image source: Original diagram; exponents from the driving study and video DiT paper).</figcaption>
 </figure>
+
+<p><a href="https://arxiv.org/abs/2403.03206">SD3</a> supplies the caution about the predicted quantity: validation loss decreases smoothly with scale and correlates with GenEval, human preference and T2I-CompBench, including for video models, but correlation is not a closed-form conversion to quality. <a href="https://arxiv.org/abs/2607.28611">Chimera</a> reports different compute-optimal exponents for images (<span class="math">N<sub>opt</sub> ∝ C<sup>0.48–0.52</sup></span>) and video (<span class="math">C<sup>0.53–0.56</sup></span>).</p>
 
 <h2 id="challenges">Challenges</h2>
 
-<h3 id="cannot">What the Ladder Cannot Tell You</h3>
+<p>After going through the ladders, the fits and the drift measurements, a few common limitations stand out:</p>
 
 <ul>
-<li><strong>A ladder predicts a recipe.</strong> Change the architecture, data mixture, tokenizer, schedule, or framework after fitting, and the prediction no longer applies to the run you are about to launch. Several of the failures above are exactly this kind of silent change.</li>
-<li><strong>A single-scale ablation is not evidence of scale invariance.</strong> The acceptance test is that the gain keeps its sign and its rank across rungs, survives a fully tuned baseline, maps to downstream metrics, and exceeds seed noise. Small-model winners are frequently small-model traps.</li>
-<li><strong>The functional form is a hypothesis.</strong> Chinchilla, Farseer, Skaling and the over-training form disagree about what should be fitted; the choice shows up mainly outside the fitted range.</li>
-<li><strong>Holdouts are consumable.</strong> Once a holdout has been used to repair a recipe, it is a validation point, not an independent test. Delphi's second attempt needed a fresh set.</li>
+<li><strong>A ladder predicts a recipe.</strong> Change the architecture, data mixture, tokenizer, schedule or framework after fitting and the prediction no longer applies. Several failures above are exactly this kind of silent change.</li>
+<li><strong>A single-scale ablation is not evidence of scale invariance.</strong> The acceptance test is that a gain keeps its sign and rank across rungs, survives a fully tuned baseline, maps to downstream metrics, and exceeds seed noise.</li>
+<li><strong>The functional form is a hypothesis.</strong> Chinchilla, Farseer, Skaling and the over-training form disagree about what should be fitted. The choice shows up mainly outside the fitted range.</li>
+<li><strong>Holdouts are consumable.</strong> Once a holdout has been used to repair a recipe it is a validation point, not an independent test. Delphi's second attempt needed a fresh set.</li>
 <li><strong>Loss is not the product.</strong> Downstream accuracy needs its own mapping, inference cost changes what “optimal” means, and data quality is not captured by token count.</li>
+<li><strong>Two kinds of error live on different axes.</strong> One is reducible by making implementations agree; the other is only bounded by algorithm design. Neither is fixed by a better regression.</li>
+<li><strong>Source boundaries.</strong> The official Hy4 flash release could not be retrieved and all product figures come from a <a href="https://finance.sina.cn/tech/2026-11-16/detail-iniyxcia5712243.d.html">secondary news report</a>. Its Engram implementation, insertion layers and ladder rungs are not disclosed. The fraction 64B/224B ≈ 28.6% is a share of total parameters, whereas <span class="math">ρ</span> in the Engram paper is a share of the inactive sparse budget; the two cannot confirm one another. Several RL numbers above come from surveys and engineering notes whose primary experiments I did not open. One 2026 embodied-model page yielded only its first half, and the MAI page was reconstructed through a proxy without its figures.</li>
 </ul>
-
-<h3 id="sources">Source Boundaries</h3>
-
-<p>Some of the claims in this conversation have weaker evidence than they appear to, and it is worth keeping the grades visible.</p>
-
-<ul>
-<li><strong>The official Hy4 flash release could not be retrieved.</strong> Repeated attempts returned a verification interstitial with no body text. All product figures — 224B total parameters with 64B Engram, 12B active, 1M context, KV cache at 1/24 and 1/6 of earlier models, over 150 tps, and the WorkIndex cost ratios — come from a <a href="https://finance.sina.cn/tech/2026-11-16/detail-iniyxcia5712243.d.html">secondary news report</a>. I did not read the official text and do not quote it as such.</li>
-<li><strong>The Engram paper and the product are not mutual evidence.</strong> The release does not disclose its Engram implementation, insertion layers, hashing, or ladder rungs. The fraction 64B/224B ≈ 28.6% is a share of total parameters, whereas <span class="math">ρ</span> in the paper is a share of the inactive sparse budget. They are different quantities and cannot be used to confirm one another.</li>
-<li><strong>Several RL numbers are second-hand.</strong> The step-318 collapse, the <span class="math">O(T<sup>2</sup>)</span> trust-region error, the 1000-to-80 sampling result, and KL ≈ 0.001 come from a survey and engineering notes whose primary experiments I did not open. The two-term importance-weight decomposition and the re-tokenization result are from a primary source.</li>
-<li><strong>Some full texts were partial.</strong> A Lilian Weng scaling-laws post and the Ai2 paper were read in full; the MAI page returned 403 and was reconstructed through a proxy with its MathJax formulas restored but without its figures; one 2026 embodied-model page yielded only its first half. Each is cited at the depth actually achieved.</li>
-</ul>
-
-<h3 id="open">Open Questions</h3>
-
-<ul>
-<li>How should a team keep an honest holdout when the recipe is revised continuously during a long-run campaign?</li>
-<li>What is the cheapest tail-monitoring set that still catches a divergence before reward collapses — per-token max, sequence max, low-probability buckets, ESS, or all of them?</li>
-<li>Can a ladder built for dense pretraining predict a streaming or self-forcing video generator, where the data axis, the noise schedule, and the rollout policy all change together?</li>
-<li>What would a publishable cross-scale acceptance test for an architectural change look like, with rungs, seeds, and a pre-registered holdout, if compute were bounded at 1% of the hero run?</li>
-</ul>
-
-<h2 id="takeaways">Takeaways</h2>
-
-<ol>
-<li><strong>A ladder is a protocol, not a curve.</strong> Fixed items, scaled items, independent variables, counting conventions, and a reserved holdout are the deliverable; the fitted exponent is a by-product.</li>
-<li><strong>Most failures are transfer failures.</strong> Delphi's fit was fine at small scale and its recipe degraded with token horizon. Repair the recipe, not the regression.</li>
-<li><strong>Every exponent is conditional.</strong> It is bound to a counting convention for <span class="math">N</span>, a training protocol, a data mixture, and a definition of “optimal” that may or may not include inference cost.</li>
-<li><strong>Two kinds of error live on different axes.</strong> The ladder measures scale; staleness measures time. One is reducible by making implementations agree, the other is only bounded by algorithm design.</li>
-<li><strong>Watch tails, and grade your sources.</strong> A mean can stay flat while a run is already drifting, and a second-hand number should not be promoted to a primary measurement by being repeated.</li>
-</ol>
 
 <h2 id="citation">Citation</h2>
 
@@ -711,8 +969,8 @@ train/staleness/prompt_staleness_max</code></pre>
 <li>Sardana et al. <a href="https://arxiv.org/abs/2401.00448">“Beyond Chinchilla-Optimal: Accounting for Inference in Language Model Scaling Laws”</a>. arXiv:2401.00448 (2024).</li>
 <li><a href="https://arxiv.org/abs/2506.10972">“Predictable Scale: Part II — Farseer, A Refined Scaling Law”</a>. arXiv:2506.10972 (2025).</li>
 <li>Li et al. <a href="https://arxiv.org/abs/2406.11794">“DataComp-LM: In Search of the Next Generation of Training Sets for Language Models”</a>. NeurIPS 2024.</li>
-<li>Zou, Jiaxuan. <a href="https://jiaxuanzou0714.github.io/blog/2026/how-to-build-scientific-scaling-ladder/">“如何搭建一个科学的 Scaling Ladder”</a>. 2026.</li>
-<li>Zou, Jiaxuan. <a href="https://jiaxuanzou0714.github.io/blog/2026/pretrain-scaling-methodology-scientific-perspective/">“预训练与 scaling：一种通用方法论”</a>. 2026.</li>
+<li>Zou, Jiaxuan. <a href="https://jiaxuanzou0714.github.io/blog/2026/how-to-build-scientific-scaling-ladder/">“How to Build a Scientific Scaling Ladder”</a> (in Chinese). 2026.</li>
+<li>Zou, Jiaxuan. <a href="https://jiaxuanzou0714.github.io/blog/2026/pretrain-scaling-methodology-scientific-perspective/">“Pretraining and Scaling: A General Methodology”</a> (in Chinese). 2026.</li>
 <li>Marin / Delphi. <a href="https://openathena.ai/blog/delphi/">“Scaling Laws That Extrapolate 300× Past the Fit”</a>. 2026.</li>
 <li>Marin. <a href="https://openathena.ai/blog/pretraining-speedup/">“Improving our LLM Pretraining Efficiency”</a>. 2026.</li>
 <li>Marin community. <a href="https://github.com/marin-community/marin/issues/8435">Issue #8435: hero run scaling ladder</a>. 2026.</li>
@@ -721,8 +979,8 @@ train/staleness/prompt_staleness_max</code></pre>
 <li>Weng, Lilian. <a href="https://lilianweng.github.io/posts/2026-06-24-scaling-laws/">“Scaling Laws, Carefully”</a>. Lil'Log, June 2026.</li>
 <li><a href="https://ajing.github.io/posts/2026-06-29-testing-pretraining-ideas-across-model-scales">“How to Test Pretraining Ideas at Small Scale”</a>. 2026.</li>
 <li>Applied Compute. <a href="https://appliedcompute.com/research/production-rl">“A Practical Recipe for Production RL”</a>. 2026.</li>
-<li>Zheng, Zhibin. <a href="https://arganzheng.life/async-rl-staleness-partial-rollout-and-off-policy-correction.html">“RL 后训练基础设施(05)：异步与 off-policy”</a>. 2026.</li>
-<li>Li, Qiankun. <a href="https://qiankunli.github.io/2025/04/03/llm_rlhf.html">“大模型 RLHF 框架”</a>. 2025.</li>
+<li>Zheng, Zhibin. <a href="https://arganzheng.life/async-rl-staleness-partial-rollout-and-off-policy-correction.html">“RL Post-Training Infrastructure (05): Asynchrony and Off-Policy”</a> (in Chinese). 2026.</li>
+<li>Li, Qiankun. <a href="https://qiankunli.github.io/2025/04/03/llm_rlhf.html">“LLM RLHF Frameworks”</a> (in Chinese). 2025.</li>
 <li><a href="https://huggingface.co/datasets/sarathkavuru/anthroly-research/blob/main/posts/why-does-training-inference-mismatch-destabilize-llm-rl.md">“Why Does Training-Inference Mismatch Destabilize LLM RL?”</a> Secondary survey, accessed 2026.</li>
 <li>Dubey et al. <a href="https://arxiv.org/abs/2407.21783">“The Llama 3 Herd of Models”</a>. arXiv:2407.21783 (2024).</li>
 <li>DeepSeek-AI / Peking University. <a href="https://arxiv.org/abs/2601.07372">“Conditional Memory via Scalable Lookup” (Engram)</a>. arXiv:2601.07372 (2026).</li>
@@ -734,12 +992,12 @@ train/staleness/prompt_staleness_max</code></pre>
 <li><a href="https://arxiv.org/abs/2608.28404">“How Far Can 5,500 Hours of Driving Take You?”</a>. arXiv:2608.28404 (2026).</li>
 <li><a href="https://arxiv.org/abs/2607.28611">“Chimera: Designing and Chinchilla-Scaling Hybrid Visual Diffusion Transformers”</a>. arXiv:2607.28611 (2026).</li>
 <li><a href="https://www.dyna.co/dyna-2">“Dyna-2: A 1-Million-Hour Scaling Law for World-Action Models”</a>. 2026.</li>
-<li>Sina Tech. <a href="https://finance.sina.cn/tech/2026-11-16/detail-iniyxcia5712243.d.html">“腾讯混元发布 Hy4 flash”</a>. November 2026. Secondary report.</li>
+<li>Sina Tech. <a href="https://finance.sina.cn/tech/2026-11-16/detail-iniyxcia5712243.d.html">“Tencent Hunyuan Releases Hy4 Flash”</a> (in Chinese). November 2026. Secondary report.</li>
 <li>Weng, Lilian. <a href="https://lilianweng.github.io/posts/2023-06-23-agent/">“LLM Powered Autonomous Agents”</a>. Lil'Log, June 2023.</li>
 </ol>
 
 <footer>
-<p>This post grew out of a longer graphical field guide assembled from the papers and engineering notes listed above. All diagrams are original inline SVG drawn with hairlines and soft tints; no images, fonts, scripts, or stylesheets are loaded from external sources, so the file works offline as-is. Chinese source passages are reproduced verbatim and are not translated.</p>
+<p>This post grew out of a longer graphical field guide assembled from the papers and engineering notes listed above. All diagrams are original inline SVG drawn with hairlines and one accent tint; no images, fonts, scripts, or stylesheets are loaded from external sources, so the file works offline as-is.</p>
 <p>Written in the spirit of Lil'Log's survey posts, and set in the visual language of this site. It is not affiliated with or authored by Lilian Weng. <span class="tag">Last updated: November 29, 2026.</span></p>
 </footer>
 
