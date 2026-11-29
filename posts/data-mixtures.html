@@ -212,26 +212,26 @@ svg line[stroke]{stroke:var(--faint)}
 </ul>
 
 <figure>
-<svg viewBox="0 0 720 236" role="img" aria-label="Overview of the data mixture optimization loop">
+<svg viewBox="0 0 720 244" role="img" aria-label="Overview of the data mixture optimization loop">
   <defs><marker id="ar1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5b5b5b"/></marker></defs>
-  <rect x="8" y="26" width="112" height="46" rx="3" class="bx-b"/><text x="64" y="46" text-anchor="middle" class="t-b">corpus</text><text x="64" y="64" text-anchor="middle" class="t-s">M domains</text>
-  <line x1="122" y1="49" x2="148" y2="49" class="ln" marker-end="url(#ar1)"/>
-  <rect x="152" y="26" width="112" height="46" rx="3" class="bx"/><text x="208" y="46" text-anchor="middle" class="t-b">mixture α</text><text x="208" y="64" text-anchor="middle" class="t-s">Σ α = 1</text>
-  <line x1="266" y1="49" x2="292" y2="49" class="ln" marker-end="url(#ar1)"/>
-  <rect x="296" y="26" width="112" height="46" rx="3" class="bx-y"/><text x="352" y="46" text-anchor="middle" class="t-b">proxy runs</text><text x="352" y="64" text-anchor="middle" class="t-s">small N, few steps</text>
-  <line x1="410" y1="49" x2="436" y2="49" class="ln" marker-end="url(#ar1)"/>
-  <rect x="440" y="26" width="112" height="46" rx="3" class="bx"/><text x="496" y="46" text-anchor="middle" class="t-b">fitted law</text><text x="496" y="64" text-anchor="middle" class="t-s">α → loss</text>
-  <line x1="554" y1="49" x2="580" y2="49" class="ln" marker-end="url(#ar1)"/>
-  <rect x="584" y="26" width="126" height="46" rx="3" class="bx-p"/><text x="647" y="46" text-anchor="middle" class="t-b">target run</text><text x="647" y="64" text-anchor="middle" class="t-s">large N, many steps</text>
+  <rect x="8" y="24" width="112" height="48" rx="3" class="bx-b"/><text x="64" y="45" text-anchor="middle" class="t-b">corpus</text><text x="64" y="63" text-anchor="middle" class="t-s">M domains</text>
+  <line x1="122" y1="48" x2="148" y2="48" class="ln" marker-end="url(#ar1)"/>
+  <rect x="152" y="24" width="112" height="48" rx="3" class="bx"/><text x="208" y="45" text-anchor="middle" class="t-b">mixture α</text><text x="208" y="63" text-anchor="middle" class="t-s">Σ α = 1</text>
+  <line x1="266" y1="48" x2="292" y2="48" class="ln" marker-end="url(#ar1)"/>
+  <rect x="296" y="24" width="112" height="48" rx="3" class="bx-y"/><text x="352" y="45" text-anchor="middle" class="t-b">proxy runs</text><text x="352" y="63" text-anchor="middle" class="t-s">small N, few steps</text>
+  <line x1="410" y1="48" x2="436" y2="48" class="ln" marker-end="url(#ar1)"/>
+  <rect x="440" y="24" width="112" height="48" rx="3" class="bx"/><text x="496" y="45" text-anchor="middle" class="t-b">fitted law</text><text x="496" y="63" text-anchor="middle" class="t-s">α → loss</text>
+  <line x1="554" y1="48" x2="580" y2="48" class="ln" marker-end="url(#ar1)"/>
+  <rect x="584" y="24" width="126" height="48" rx="3" class="bx-p"/><text x="647" y="45" text-anchor="middle" class="t-b">target run</text><text x="647" y="63" text-anchor="middle" class="t-s">large N, many steps</text>
 
-  <path d="M647,76 L647,104 L208,104 L208,76" class="ln-d" marker-end="url(#ar1)"/>
-  <text x="427" y="122" text-anchor="middle" class="t-s">the arrow back is the assumption under test: does the proxy ranking survive the transfer?</text>
+  <path d="M647,78 L647,106 L208,106 L208,78" class="ln-d" marker-end="url(#ar1)"/>
+  <text x="427" y="128" text-anchor="middle" class="t-s">the arrow back is the assumption under test: does the proxy ranking survive the transfer?</text>
 
-  <line x1="8" y1="142" x2="710" y2="142" stroke="#e2e2df" stroke-width="1"/>
-  <text x="8" y="166" class="t-t">Three variables that the early setup held constant</text>
-  <rect x="8" y="178" width="222" height="34" rx="3" class="bx-g"/><text x="119" y="200" text-anchor="middle" class="t-s">r · repetition per domain</text>
-  <rect x="240" y="178" width="222" height="34" rx="3" class="bx-g"/><text x="351" y="200" text-anchor="middle" class="t-s">t · training step</text>
-  <rect x="472" y="178" width="238" height="34" rx="3" class="bx-g"/><text x="591" y="200" text-anchor="middle" class="t-s">N · target model scale</text>
+  <line x1="8" y1="148" x2="710" y2="148" stroke="#e2e2df" stroke-width="1"/>
+  <text x="8" y="172" class="t-t">Three variables the early setup held constant</text>
+  <rect x="8" y="186" width="222" height="36" rx="3" class="bx-g"/><text x="119" y="209" text-anchor="middle" class="t-s">r · repetition per domain</text>
+  <rect x="240" y="186" width="222" height="36" rx="3" class="bx-g"/><text x="351" y="209" text-anchor="middle" class="t-s">t · training step</text>
+  <rect x="472" y="186" width="238" height="36" rx="3" class="bx-g"/><text x="591" y="209" text-anchor="middle" class="t-s">N · target model scale</text>
 </svg>
 <figcaption>Overview of a data mixture optimization loop. The transfer arrow is where most of the disagreement in this literature sits. (Image source: original diagram based on <a href="https://arxiv.org/abs/2407.01492">Liu et al. 2025</a> and <a href="https://arxiv.org/abs/2403.16952">Ye et al. 2025</a>).</figcaption>
 </figure>
@@ -245,6 +245,35 @@ svg line[stroke]{stroke:var(--faint)}
 <pre><code>L_i(r) = c_i + k_i · exp( Σ_j t_ij · r_j )      per-domain validation loss
 L(r)   = Σ_i v_i · L_i(r)                       validation-weighted objective
 r*     = argmin_r L(r)   subject to Σ_j r_j = 1</code></pre>
+
+<figure>
+<svg viewBox="0 0 720 212" role="img" aria-label="The mixture vector lives on a simplex; the objective has three stages">
+  <text x="8" y="20" class="t-t">Where the optimization happens</text>
+
+  <path d="M40,162 L232,162 L136,52 Z" class="bx-w"/>
+  <path d="M136,116 L88,162 M136,116 L184,162 M136,116 L136,52" class="ln-d"/>
+  <circle cx="136" cy="116" r="4.5" class="bx-b"/>
+  <text x="136" y="105" text-anchor="middle" class="t-b">α</text>
+  <text x="40" y="182" text-anchor="middle" class="t-s">domain 1</text>
+  <text x="232" y="182" text-anchor="middle" class="t-s">domain 3</text>
+  <text x="136" y="44" text-anchor="middle" class="t-s">domain 2</text>
+  <text x="136" y="204" text-anchor="middle" class="t-s">one point = one training distribution</text>
+
+  <line x1="272" y1="24" x2="272" y2="190" stroke="#e2e2df" stroke-width="1"/>
+
+  <rect x="296" y="34" width="412" height="38" rx="3" class="bx-b"/>
+  <text x="310" y="58" class="t-b">1 · predictor</text>
+  <text x="452" y="58" class="t-s">map α to per-domain loss</text>
+  <rect x="296" y="84" width="412" height="38" rx="3" class="bx"/>
+  <text x="310" y="108" class="t-b">2 · aggregation</text>
+  <text x="452" y="108" class="t-s">weight by validation v</text>
+  <rect x="296" y="134" width="412" height="38" rx="3" class="bx-g"/>
+  <text x="310" y="158" class="t-b">3 · argmin</text>
+  <text x="452" y="158" class="t-s">return one α before training</text>
+  <text x="502" y="196" text-anchor="middle" class="t-s">three stages, one output object</text>
+</svg>
+<figcaption>The mixture vector is a point on a simplex, and the objective is a three-stage mapping from that point back to one chosen vector. (Image source: original diagram based on <a href="https://arxiv.org/abs/2112.11446">Rae et al. 2021</a>).</figcaption>
+</figure>
 
 <p>The exponential form is used because a power law diverges as a domain weight approaches zero, while observed losses stay finite: cross-domain generalization keeps the loss bounded. It is a conjecture that is then checked against held-out mixtures, not a derivation.</p>
 
@@ -286,6 +315,33 @@ r*     = argmin_r L(r)   subject to Σ_j r_j = 1</code></pre>
   <li>A 7B / 100B-token run is reported, but rank invariance of mixtures is verified only up to 1B.</li>
 </ul>
 
+<figure>
+<svg viewBox="0 0 720 196" role="img" aria-label="RegMix fits a regressor over randomly sampled mixtures">
+  <text x="8" y="20" class="t-t">RegMix · 512 Dirichlet samples, one fitted predictor</text>
+  <rect x="8" y="32" width="420" height="128" rx="3" class="bx-w"/>
+  <path d="M40,48 L40,142 L410,142" class="ln"/>
+  <circle cx="72" cy="124" r="3.5" class="bx-b"/>
+  <circle cx="108" cy="116" r="3.5" class="bx-b"/>
+  <circle cx="146" cy="120" r="3.5" class="bx-b"/>
+  <circle cx="188" cy="102" r="3.5" class="bx-b"/>
+  <circle cx="232" cy="96" r="3.5" class="bx-b"/>
+  <circle cx="274" cy="88" r="3.5" class="bx-b"/>
+  <circle cx="318" cy="76" r="3.5" class="bx-b"/>
+  <circle cx="362" cy="70" r="3.5" class="bx-b"/>
+  <path d="M40,132 C140,112 240,96 410,62" class="ln-d"/>
+  <text x="218" y="180" text-anchor="middle" class="t-s">sampled mixture → validation loss</text>
+
+  <rect x="446" y="34" width="262" height="36" rx="3" class="bx-y"/>
+  <text x="460" y="57" class="t-b">1 · Dirichlet sampling</text>
+  <rect x="446" y="80" width="262" height="36" rx="3" class="bx-y"/>
+  <text x="460" y="103" class="t-b">2 · 512 proxy runs</text>
+  <rect x="446" y="126" width="262" height="36" rx="3" class="bx-g"/>
+  <text x="460" y="149" class="t-b">3 · mean of top 100</text>
+  <text x="577" y="180" text-anchor="middle" class="t-s">no functional form assumed</text>
+</svg>
+<figcaption>RegMix replaces an assumed loss surface with a regressor fitted over randomly sampled mixtures; its predictor is only valid inside the sampled region. (Image source: original diagram based on <a href="https://arxiv.org/abs/2407.01492">Liu et al. 2025</a>).</figcaption>
+</figure>
+
 <p>The design is deliberately simple: no functional form is assumed for the loss surface. The cost is that the predictor is only as good as the sampled region of the simplex.</p>
 
 <h3 id="minimax">Minimax over Domains</h3>
@@ -304,6 +360,31 @@ r*     = argmin_r L(r)   subject to Σ_j r_j = 1</code></pre>
 size law      small model       → large model
 mixing law    seen mixtures     → unseen mixtures</code></pre>
 
+<figure>
+<svg viewBox="0 0 720 190" role="img" aria-label="Three nested scaling laws carry extrapolation">
+  <defs><marker id="arl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5b5b5b"/></marker></defs>
+  <text x="8" y="20" class="t-t">Extrapolation comes from three nested laws</text>
+  <rect x="8" y="36" width="214" height="82" rx="3" class="bx-b"/>
+  <text x="115" y="60" text-anchor="middle" class="t-b">step law</text>
+  <text x="115" y="84" text-anchor="middle" class="t-s">few steps</text>
+  <text x="115" y="104" text-anchor="middle" class="t-s">→ many steps</text>
+  <line x1="224" y1="77" x2="234" y2="77" class="ln" marker-end="url(#arl)"/>
+  <rect x="238" y="36" width="214" height="82" rx="3" class="bx-g"/>
+  <text x="345" y="60" text-anchor="middle" class="t-b">size law</text>
+  <text x="345" y="84" text-anchor="middle" class="t-s">small model</text>
+  <text x="345" y="104" text-anchor="middle" class="t-s">→ large model</text>
+  <line x1="454" y1="77" x2="464" y2="77" class="ln" marker-end="url(#arl)"/>
+  <rect x="468" y="36" width="244" height="82" rx="3" class="bx-y"/>
+  <text x="590" y="60" text-anchor="middle" class="t-b">mixing law</text>
+  <text x="590" y="84" text-anchor="middle" class="t-s">seen mixtures</text>
+  <text x="590" y="104" text-anchor="middle" class="t-s">→ unseen mixtures</text>
+  <line x1="8" y1="138" x2="710" y2="138" stroke="#e2e2df" stroke-width="1"/>
+  <text x="360" y="162" text-anchor="middle" class="t-s">the mixture law interpolates over the simplex; the outer two laws extrapolate</text>
+  <text x="360" y="182" text-anchor="middle" class="t-s">fitting cost grows as 2M + 1 coefficients</text>
+</svg>
+<figcaption>Three nested scaling laws. The exponential mixture law alone does not extrapolate; the step and size laws carry it to a larger run. (Image source: original diagram based on <a href="https://arxiv.org/abs/2403.16952">Ye et al. 2025</a>).</figcaption>
+</figure>
+
 <ul>
   <li>Reported validation MAE on three-domain mixtures: 0.0312 / 0.0121 / 0.0050, against 0.8758 / 0.1331 / 0.1045 for random guessing.</li>
   <li>On 1B models with 100B RedPajama tokens, the optimized mixture matches the default mixture trained for 48% more steps.</li>
@@ -317,6 +398,37 @@ mixing law    seen mixtures     → unseen mixtures</code></pre>
 <p><strong>QuaDMix</strong> (<a href="https://arxiv.org/abs/2504.16511">Liu et al. 2025</a>) defines the search at document granularity. It samples 3000 parameter vectors, trains a 1M-parameter proxy on 1B tokens for each, fits LightGBM, and searches 100,000 candidate points for the predicted optimum. The parameter vector controls both quality-criterion weights and 26 domain sampling rates.</p>
 
 <p>The quality scores are not invented inside QuaDMix. <strong>FineWeb-Edu</strong> (<a href="https://arxiv.org/abs/2406.17557">Penedo et al. 2024</a>) defines a score by distilling 460,000 Llama-3-70B 0–5 annotations into a linear regressor over sentence embeddings, with a threshold of 3; <strong>DataComp-LM</strong> (<a href="https://arxiv.org/abs/2406.11794">Li et al. 2024</a>) defines a fastText classifier trained on roughly 400,000 documents with OpenHermes 2.5 and ELI5 posts as positives and RefinedWeb as negatives, keeping the top 10%. Both scorers are biased toward instructional text, which is why QuaDMix merges three of them.</p>
+
+<figure>
+<svg viewBox="0 0 720 206" role="img" aria-label="QuaDMix searches a quality by domain parameter grid">
+  <defs><marker id="arq" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5b5b5b"/></marker></defs>
+  <text x="8" y="20" class="t-t">QuaDMix · quality weight × domain sampling rate</text>
+  <text x="8" y="42" class="t-s">quality weight →</text>
+  <rect x="8" y="50" width="280" height="120" rx="3" class="bx-w"/>
+  <line x1="78" y1="50" x2="78" y2="170" class="ln"/>
+  <line x1="148" y1="50" x2="148" y2="170" class="ln"/>
+  <line x1="218" y1="50" x2="218" y2="170" class="ln"/>
+  <line x1="8" y1="80" x2="288" y2="80" class="ln"/>
+  <line x1="8" y1="110" x2="288" y2="110" class="ln"/>
+  <line x1="8" y1="140" x2="288" y2="140" class="ln"/>
+  <rect x="78" y="80" width="70" height="30" class="bx-p"/>
+  <text x="148" y="190" text-anchor="middle" class="t-s">one cell = one parameter vector · 26 domain rates</text>
+
+  <line x1="302" y1="70" x2="322" y2="70" class="ln" marker-end="url(#arq)"/>
+  <rect x="326" y="50" width="176" height="38" rx="3" class="bx-b"/>
+  <text x="340" y="74" class="t-b">3000 vectors</text>
+  <line x1="414" y1="88" x2="414" y2="104" class="ln" marker-end="url(#arq)"/>
+  <rect x="326" y="106" width="176" height="38" rx="3" class="bx-g"/>
+  <text x="340" y="130" class="t-b">LightGBM fit</text>
+  <line x1="414" y1="144" x2="414" y2="160" class="ln" marker-end="url(#arq)"/>
+  <rect x="326" y="162" width="176" height="38" rx="3" class="bx-y"/>
+  <text x="340" y="186" class="t-b">100k candidates</text>
+  <line x1="504" y1="125" x2="524" y2="125" class="ln" marker-end="url(#arq)"/>
+  <rect x="528" y="106" width="180" height="38" rx="3" class="bx-p"/>
+  <text x="542" y="130" class="t-b">predicted optimum</text>
+</svg>
+<figcaption>QuaDMix moves the search from domain weights to a document-level grid; a fitted surrogate ranks sampled parameter vectors. (Image source: original diagram based on <a href="https://arxiv.org/abs/2504.16511">Liu et al. 2025</a>).</figcaption>
+</figure>
 
 <p>Two earlier selection methods are useful controls. <strong>DSIR</strong> (<a href="https://arxiv.org/abs/2302.03169">Xie et al. 2023</a>) defines selection as importance resampling over hashed n-gram features, selecting 100M documents from The Pile in 4.5 hours. <strong>DsDm</strong> (<a href="https://arxiv.org/abs/2401.12926">Engstrom et al. 2024</a>) defines selection directly as minimizing target loss with a linear datamodel, and reports a 2× compute multiplier. It also reports that, at equal compute, none of its baselines outperform random selection — a useful warning against equating "closer to the target distribution" with "better downstream".</p>
 
@@ -378,6 +490,28 @@ R_D* ≈ 15.39   R_N* ≈ 5.31</code></pre>
   uncontrolled                          0.75
   uncontrolled, comparable accuracy     44%–94% of full budget</code></pre>
 
+<figure>
+<svg viewBox="0 0 720 202" role="img" aria-label="Optimal repetition depends on model scale">
+  <text x="8" y="20" class="t-t">Optimal repetition is a function of model scale</text>
+  <path d="M60,44 L60,160 L420,160" class="ln"/>
+  <circle cx="100" cy="62" r="4.5" class="bx-y"/>
+  <text x="112" y="66" class="t-s">30M · ~24 repeats</text>
+  <circle cx="330" cy="132" r="4.5" class="bx-b"/>
+  <text x="200" y="150" class="t-s">757M–1.17B · ~5 repeats</text>
+  <path d="M100,66 Q210,110 326,130" class="ln-d"/>
+
+  <line x1="440" y1="28" x2="440" y2="168" stroke="#e2e2df" stroke-width="1"/>
+  <rect x="456" y="44" width="252" height="52" rx="3" class="bx-p"/>
+  <text x="470" y="66" class="t-b">mismatch</text>
+  <text x="470" y="86" class="t-s">changing α changes per-domain r</text>
+  <rect x="456" y="112" width="252" height="52" rx="3" class="bx-g"/>
+  <text x="470" y="134" class="t-b">control</text>
+  <text x="470" y="154" class="t-s">fix r → 1/16 budget suffices</text>
+  <text x="360" y="190" text-anchor="middle" class="t-s">the proxy drifts because its data, not its law, differs</text>
+</svg>
+<figcaption>Optimal repetition changes with model scale, so a proxy trained at a different repetition rate ranks mixtures differently. (Image source: original diagram based on <a href="https://arxiv.org/abs/2606.07597">Zhou et al. 2026</a>).</figcaption>
+</figure>
+
 <p>The paper also reports that repetition control hurts at 30M parameters, and that the optimal repetition count depends on scale — roughly 5 at 757M to 1.17B, roughly 24 at 30M. The authors state that this does not refute Muennighoff et al.; it shows that the threshold is a function of model scale.</p>
 
 <h3 id="infolaw">Information Scaling Laws</h3>
@@ -432,22 +566,62 @@ R_D* ≈ 15.39   R_N* ≈ 5.31</code></pre>
   <li><strong>DoGE</strong>: inner products of validation and training gradients.</li>
 </ul>
 
+<figure>
+<svg viewBox="0 0 720 202" role="img" aria-label="Four methods as four settings of A^t">
+  <text x="8" y="20" class="t-t">One update rule, four settings of Aᵗ</text>
+  <rect x="120" y="30" width="480" height="40" rx="3" class="bx-y"/>
+  <text x="360" y="55" text-anchor="middle" class="t-b">p^(t+1) ∝ p^t · exp(η · Σ bᵢ · Aᵢⱼᵗ)</text>
+  <line x1="360" y1="70" x2="360" y2="86" class="ln"/>
+  <line x1="93" y1="86" x2="627" y2="86" class="ln"/>
+  <line x1="93" y1="86" x2="93" y2="100" class="ln"/>
+  <line x1="271" y1="86" x2="271" y2="100" class="ln"/>
+  <line x1="449" y1="86" x2="449" y2="100" class="ln"/>
+  <line x1="627" y1="86" x2="627" y2="100" class="ln"/>
+  <rect x="8" y="102" width="170" height="62" rx="3" class="bx-b"/>
+  <text x="93" y="124" text-anchor="middle" class="t-b">Data Mixing Laws</text>
+  <text x="93" y="146" text-anchor="middle" class="t-s">static · σ = exp</text>
+  <rect x="186" y="102" width="170" height="62" rx="3" class="bx-g"/>
+  <text x="271" y="124" text-anchor="middle" class="t-b">Skill-it!</text>
+  <text x="271" y="146" text-anchor="middle" class="t-s">skills graph</text>
+  <rect x="364" y="102" width="170" height="62" rx="3" class="bx-y"/>
+  <text x="449" y="124" text-anchor="middle" class="t-b">DoReMi</text>
+  <text x="449" y="146" text-anchor="middle" class="t-s">diagonal A</text>
+  <rect x="542" y="102" width="170" height="62" rx="3" class="bx-p"/>
+  <text x="627" y="124" text-anchor="middle" class="t-b">DoGE</text>
+  <text x="627" y="146" text-anchor="middle" class="t-s">grad inner product</text>
+  <line x1="8" y1="176" x2="710" y2="176" stroke="#e2e2df" stroke-width="1"/>
+  <text x="360" y="196" text-anchor="middle" class="t-s">the modeling choice moves from α to the signal that updates α</text>
+</svg>
+<figcaption>Aioli's linear mixing objective recovers four earlier methods as different choices of the matrix Aᵗ. (Image source: original diagram based on <a href="https://arxiv.org/abs/2411.05735">Chen et al. 2025</a>).</figcaption>
+</figure>
+
 <p>The diagnostic is the interesting part. The parameterization itself fits well, with <span class="math">R²</span> of 0.991 for the log-linear case and 0.947 for the linear dynamic case; the deviation between estimated and optimal <span class="math">A^t</span> correlates with performance at <span class="math">R²</span> = 0.491. The authors conclude that the error lies in the parameter values, not in the functional form. Aioli wins 6 of 6 settings by 0.274 on average, and up to 12.012 in data-restricted settings.</p>
 
 <figure>
 <svg viewBox="0 0 720 220" role="img" aria-label="Three shapes of alpha over training time">
   <text x="8" y="20" class="t-t">α as a function of training step</text>
-  <rect x="8" y="30" width="222" height="118" rx="3" class="bx-w"/><text x="119" y="52" text-anchor="middle" class="t-b">static α</text>
-  <path d="M28,122 L28,64 L210,64" class="ln"/><line x1="28" y1="96" x2="210" y2="96" class="ln"/>
-  <text x="119" y="138" text-anchor="middle" class="t-s">one vector, fixed before training</text>
-  <rect x="240" y="30" width="222" height="118" rx="3" class="bx-w"/><text x="351" y="52" text-anchor="middle" class="t-b">staged α</text>
-  <path d="M260,122 L260,64 L442,64" class="ln"/><path d="M260,104 L322,104 L322,88 L384,88 L384,96 L442,96" class="ln"/>
-  <text x="351" y="138" text-anchor="middle" class="t-s">RegMix-D · a few phase switches</text>
-  <rect x="472" y="30" width="238" height="118" rx="3" class="bx-w"/><text x="591" y="52" text-anchor="middle" class="t-b">online α(t)</text>
-  <path d="M492,122 L492,64 L692,64" class="ln"/><path d="M492,110 Q550,102 592,88 T692,74" class="ln"/>
-  <text x="591" y="138" text-anchor="middle" class="t-s">Skill-it! · DoGE · Aioli · TANDEM</text>
-  <text x="360" y="176" text-anchor="middle" class="t-s">all three can be written as the same update with a different Aᵗ</text>
-  <text x="360" y="200" text-anchor="middle" class="t-s">the modeling question shifts from "what α" to "what signal updates α"</text>
+
+  <rect x="8" y="32" width="222" height="96" rx="3" class="bx-w"/>
+  <path d="M28,52 L28,114 L210,114" class="ln"/>
+  <path d="M28,84 L210,84" class="ln"/>
+  <text x="119" y="52" text-anchor="middle" class="t-b">static α</text>
+  <text x="119" y="148" text-anchor="middle" class="t-s">one vector, fixed before training</text>
+
+  <rect x="240" y="32" width="222" height="96" rx="3" class="bx-w"/>
+  <path d="M260,52 L260,114 L442,114" class="ln"/>
+  <path d="M260,100 L322,100 L322,72 L384,72 L384,90 L442,90" class="ln"/>
+  <text x="351" y="52" text-anchor="middle" class="t-b">staged α</text>
+  <text x="351" y="148" text-anchor="middle" class="t-s">RegMix-D · a few phase switches</text>
+
+  <rect x="472" y="32" width="238" height="96" rx="3" class="bx-w"/>
+  <path d="M492,52 L492,114 L692,114" class="ln"/>
+  <path d="M492,104 Q550,96 592,80 T692,64" class="ln"/>
+  <text x="591" y="52" text-anchor="middle" class="t-b">online α(t)</text>
+  <text x="591" y="148" text-anchor="middle" class="t-s">Skill-it! · DoGE · Aioli · TANDEM</text>
+
+  <line x1="8" y1="164" x2="710" y2="164" stroke="#e2e2df" stroke-width="1"/>
+  <text x="360" y="188" text-anchor="middle" class="t-s">all three can be written as the same update with a different Aᵗ</text>
+  <text x="360" y="210" text-anchor="middle" class="t-s">the modeling question shifts from "what α" to "what signal updates α"</text>
 </svg>
 <figcaption>Three shapes of the mixture over training time. The static case is a constant, the staged case a step function, and the online case a continuous trajectory. (Image source: original diagram based on <a href="https://arxiv.org/abs/2411.05735">Chen et al. 2025</a>).</figcaption>
 </figure>
@@ -461,16 +635,29 @@ R_D* ≈ 15.39   R_N* ≈ 5.31</code></pre>
 <p>Proposition 1 is the more durable result. When data is abundant and the generalization gap goes to zero, uniform sampling is already an effective solution to the bi-level problem — there is little room for mixture optimization. The data-abundant experiments agree: 25.43 against 25.74 for uniform, nearly a tie. Together with Aioli's evaluation result, this narrows the useful regime of mixture optimization to data-restricted settings with a defined target domain and a controlled repetition rate.</p>
 
 <figure>
-<svg viewBox="0 0 720 196" role="img" aria-label="One shared premise split into three tested assumptions">
+<svg viewBox="0 0 720 210" role="img" aria-label="One shared premise split into three tested assumptions">
   <defs><marker id="ar3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5b5b5b"/></marker></defs>
-  <rect x="140" y="10" width="440" height="38" rx="3" class="bx-y"/><text x="360" y="35" text-anchor="middle" class="t-b">shared premise · infinite data, one global static α, transferable proxy</text>
-  <path d="M360,50 L360,64" class="ln" marker-end="url(#ar3)"/>
-  <path d="M120,64 L600,64" class="ln"/>
-  <path d="M120,64 L120,80 M360,64 L360,80 M600,64 L600,80" class="ln"/>
-  <rect x="8" y="84" width="222" height="72" rx="3" class="bx-g"/><text x="119" y="106" text-anchor="middle" class="t-b">unlimited supply</text><text x="119" y="126" text-anchor="middle" class="t-s">challenged by data-constrained</text><text x="119" y="144" text-anchor="middle" class="t-s">and repetition work</text>
-  <rect x="240" y="84" width="222" height="72" rx="3" class="bx-b"/><text x="351" y="106" text-anchor="middle" class="t-b">one global static α</text><text x="351" y="126" text-anchor="middle" class="t-s">replaced by α(t) in</text><text x="351" y="144" text-anchor="middle" class="t-s">curriculum and online methods</text>
-  <rect x="472" y="84" width="238" height="72" rx="3" class="bx-p"/><text x="591" y="106" text-anchor="middle" class="t-b">proxy transfers</text><text x="591" y="126" text-anchor="middle" class="t-s">broken by repetition mismatch,</text><text x="591" y="144" text-anchor="middle" class="t-s">partly repaired at 1/16 budget</text>
-  <text x="360" y="182" text-anchor="middle" class="t-s">what looked like three research threads is one assumption examined three ways</text>
+  <rect x="24" y="10" width="672" height="42" rx="3" class="bx-y"/>
+  <text x="360" y="28" text-anchor="middle" class="t-b">shared premise</text>
+  <text x="360" y="45" text-anchor="middle" class="t-s">infinite data · one global static α · transferable proxy</text>
+  <line x1="360" y1="52" x2="360" y2="68" class="ln"/>
+  <line x1="119" y1="68" x2="591" y2="68" class="ln"/>
+  <line x1="119" y1="68" x2="119" y2="84" class="ln" marker-end="url(#ar3)"/>
+  <line x1="351" y1="68" x2="351" y2="84" class="ln" marker-end="url(#ar3)"/>
+  <line x1="591" y1="68" x2="591" y2="84" class="ln" marker-end="url(#ar3)"/>
+  <rect x="8" y="90" width="222" height="78" rx="3" class="bx-g"/>
+  <text x="119" y="112" text-anchor="middle" class="t-b">unlimited supply</text>
+  <text x="119" y="132" text-anchor="middle" class="t-s">challenged by data-constrained</text>
+  <text x="119" y="150" text-anchor="middle" class="t-s">and repetition work</text>
+  <rect x="240" y="90" width="222" height="78" rx="3" class="bx-b"/>
+  <text x="351" y="112" text-anchor="middle" class="t-b">one global static α</text>
+  <text x="351" y="132" text-anchor="middle" class="t-s">replaced by α(t) in</text>
+  <text x="351" y="150" text-anchor="middle" class="t-s">curriculum and online methods</text>
+  <rect x="472" y="90" width="238" height="78" rx="3" class="bx-p"/>
+  <text x="591" y="112" text-anchor="middle" class="t-b">proxy transfers</text>
+  <text x="591" y="132" text-anchor="middle" class="t-s">broken by repetition mismatch,</text>
+  <text x="591" y="150" text-anchor="middle" class="t-s">partly repaired at 1/16 budget</text>
+  <text x="360" y="192" text-anchor="middle" class="t-s">what looked like three research threads is one assumption examined three ways</text>
 </svg>
 <figcaption>One shared premise split into three assumptions. Each component of this survey tests one of them. (Image source: original diagram based on <a href="https://arxiv.org/abs/2606.07597">Zhou et al. 2026</a> and <a href="https://arxiv.org/abs/2606.04401">Wang et al. 2025</a>).</figcaption>
 </figure>
@@ -498,12 +685,18 @@ R_D* ≈ 15.39   R_N* ≈ 5.31</code></pre>
 <p>TANDEM's twin networks probe domain-level loss differences on this seven-dimensional simplex at 160M, 410M and 1B, with a 3B run in the appendix. The contrast between its data-restricted and data-abundant tables is the clearest empirical statement in this literature of when mixture optimization has room to help.</p>
 
 <figure>
-<svg viewBox="0 0 720 176" role="img" aria-label="Repetition-controlled proxy budget comparison">
+<svg viewBox="0 0 720 182" role="img" aria-label="Repetition-controlled proxy budget comparison">
   <text x="8" y="20" class="t-t">757M target · mixture error against the best mixture</text>
-  <rect x="8" y="34" width="330" height="34" rx="3" class="bx-g"/><text x="173" y="56" text-anchor="middle" class="t-s">controlled · 1/16 budget · error 0.05</text>
-  <rect x="8" y="76" width="560" height="34" rx="3" class="bx-y"/><text x="288" y="98" text-anchor="middle" class="t-s">uncontrolled · error 0.75</text>
-  <rect x="8" y="118" width="690" height="34" rx="3" class="bx-p"/><text x="353" y="140" text-anchor="middle" class="t-s">uncontrolled · 44%–94% of full budget to reach comparable accuracy</text>
-  <text x="360" y="170" text-anchor="middle" class="t-s">bar length is a proxy for cost, not for error magnitude</text>
+  <line x1="8" y1="32" x2="710" y2="32" stroke="#e2e2df" stroke-width="1"/>
+
+  <rect x="8" y="42" width="330" height="36" rx="3" class="bx-g"/>
+  <text x="20" y="65" class="t-s">controlled · 1/16 budget · error 0.05</text>
+  <rect x="8" y="88" width="560" height="36" rx="3" class="bx-y"/>
+  <text x="20" y="111" class="t-s">uncontrolled · error 0.75</text>
+
+  <line x1="8" y1="136" x2="710" y2="136" stroke="#e2e2df" stroke-width="1"/>
+  <text x="8" y="158" class="t-s">uncontrolled needs 44%–94% of the full budget to reach comparable accuracy</text>
+  <text x="360" y="178" text-anchor="middle" class="t-s">bar length encodes proxy cost, not error magnitude</text>
 </svg>
 <figcaption>Repetition-controlled subsampling at one sixteenth of the proxy budget. The uncontrolled comparison needs most of the full budget to reach comparable accuracy. (Image source: original diagram based on <a href="https://arxiv.org/abs/2606.07597">Zhou et al. 2026</a>).</figcaption>
 </figure>
