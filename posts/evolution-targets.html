@@ -224,6 +224,28 @@ Multi-agent evolution: CORAL</code></pre>
 
 <p>The rest of this post has three components. Component One pins down the target and the lineage at the prompt end. Component Two describes the loop that almost all of these methods share. Component Three walks outward through the remaining layers. Case Studies then looks at two setups where the shared loop is made visible, and Challenges collects the reasons the reported gains may not mean what they appear to mean.</p>
 
+<figure>
+<svg viewBox="0 0 720 226" role="img" aria-label="Two source lists merged into one axis and three questions">
+  <text x="10" y="20" class="t-t">Two source lists, one axis, three components</text>
+  <rect x="10" y="36" width="310" height="56" rx="3" class="bx-b"/><text x="165" y="60" text-anchor="middle" class="t-b">GEPA / TextGrad / APO / ACE</text><text x="165" y="80" text-anchor="middle" class="t-s">four methods at the prompt end</text>
+  <rect x="400" y="36" width="310" height="56" rx="3" class="bx-y"/><text x="555" y="60" text-anchor="middle" class="t-b">8-line taxonomy</text><text x="555" y="80" text-anchor="middle" class="t-s">layers walking outward</text>
+  <line x1="165" y1="92" x2="165" y2="110" class="ln-d"/>
+  <line x1="555" y1="92" x2="555" y2="110" class="ln-d"/>
+  <line x1="165" y1="110" x2="555" y2="110" class="ln-d"/>
+  <line x1="360" y1="110" x2="360" y2="126" class="ln-d"/>
+  <rect x="110" y="126" width="500" height="40" rx="3" class="bx-g"/><text x="360" y="151" text-anchor="middle" class="t-b">one axis · where the write lands</text>
+  <line x1="360" y1="166" x2="360" y2="172" class="ln-d"/>
+  <line x1="120" y1="172" x2="600" y2="172" class="ln-d"/>
+  <line x1="120" y1="172" x2="120" y2="178" class="ln-d"/>
+  <line x1="360" y1="172" x2="360" y2="178" class="ln-d"/>
+  <line x1="600" y1="172" x2="600" y2="178" class="ln-d"/>
+  <rect x="10" y="178" width="220" height="34" rx="3" class="bx-w"/><text x="120" y="200" text-anchor="middle" class="t-s">Component One · what is written</text>
+  <rect x="250" y="178" width="220" height="34" rx="3" class="bx-w"/><text x="360" y="200" text-anchor="middle" class="t-s">Component Two · how it is selected</text>
+  <rect x="490" y="178" width="220" height="34" rx="3" class="bx-w"/><text x="600" y="200" text-anchor="middle" class="t-s">Component Three · layers outward</text>
+</svg>
+<figcaption>Two verbatim source lists and the three components they organize into. A fourth question — whether the gain transfers — is taken up in Challenges.</figcaption>
+</figure>
+
 <h3 id="lineage">Four Generations of Prompt Optimization</h3>
 
 <p><strong>APO</strong> (<a href="https://arxiv.org/abs/2305.03495">Pryzant et al. 2023</a>) defines prompt optimization as a discrete search over natural-language instructions. Its method, <code>ProTeGi</code>, takes a minibatch of failures, asks an LLM for textual "gradients" that describe what the prompt did wrong, generates paraphrase candidates from those critiques, and uses beam search with a bandit-style selection rule to decide which candidates deserve more evaluation. The code lives at <a href="https://github.com/microsoft/LMOps/tree/main/prompt_optimization">microsoft/LMOps/prompt_optimization</a>.</p>
@@ -233,6 +255,32 @@ Multi-agent evolution: CORAL</code></pre>
 <p><strong>TextGrad</strong> (<a href="https://arxiv.org/abs/2406.07496">Yuksekgonul et al. 2024</a>) defines the same idea over a computation graph rather than a single string. Any variable in the graph — a prompt, a code snippet, a molecule description, an intermediate answer — can receive textual feedback propagated backward from a downstream loss, and the variable is updated by an LLM that reads that feedback. The implementation is <a href="https://github.com/zou-group/textgrad">zou-group/textgrad</a>.</p>
 
 <p>A second trap: the published version has a different title. The arXiv preprint is <em>TextGrad: Automatic "Differentiation" via Text</em>; the journal version is <a href="https://doi.org/10.1038/s41586-025-08661-4">"Optimizing generative AI by backpropagating language model feedback"</a>, Nature 639, 609–616 (20 March 2025), and its author list includes Pan Lu, who is not on arXiv v1. Citing only the preprint title is a common and avoidable mistake.</p>
+
+<figure>
+<svg viewBox="0 0 720 240" role="img" aria-label="ProTeGi versus TextGrad as two readings of a textual gradient">
+  <defs><marker id="ar8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5b5b5b"/></marker></defs>
+  <text x="10" y="20" class="t-t">Two readings of a textual gradient</text>
+  <text x="10" y="44" class="t-s">APO / ProTeGi · 2023 · one instruction</text>
+  <rect x="10" y="52" width="130" height="52" rx="3" class="bx-b"/><text x="75" y="72" text-anchor="middle" class="t-b">Failures</text><text x="75" y="92" text-anchor="middle" class="t-s">minibatch</text>
+  <line x1="142" y1="78" x2="163" y2="78" class="ln" marker-end="url(#ar8)"/>
+  <rect x="165" y="52" width="130" height="52" rx="3" class="bx-b"/><text x="230" y="72" text-anchor="middle" class="t-b">Critique</text><text x="230" y="92" text-anchor="middle" class="t-s">textual gradient</text>
+  <line x1="297" y1="78" x2="318" y2="78" class="ln" marker-end="url(#ar8)"/>
+  <rect x="320" y="52" width="130" height="52" rx="3" class="bx-b"/><text x="385" y="72" text-anchor="middle" class="t-b">Candidates</text><text x="385" y="92" text-anchor="middle" class="t-s">paraphrases</text>
+  <line x1="452" y1="78" x2="473" y2="78" class="ln" marker-end="url(#ar8)"/>
+  <rect x="475" y="52" width="130" height="52" rx="3" class="bx-b"/><text x="540" y="72" text-anchor="middle" class="t-b">Selection</text><text x="540" y="92" text-anchor="middle" class="t-s">beam + bandit</text>
+  <text x="10" y="132" class="t-s">TextGrad · 2024 · any variable in a computation graph</text>
+  <rect x="10" y="140" width="130" height="52" rx="3" class="bx-g"/><text x="75" y="160" text-anchor="middle" class="t-b">Loss</text><text x="75" y="180" text-anchor="middle" class="t-s">downstream node</text>
+  <line x1="142" y1="166" x2="163" y2="166" class="ln" marker-end="url(#ar8)"/>
+  <rect x="165" y="140" width="130" height="52" rx="3" class="bx-g"/><text x="230" y="160" text-anchor="middle" class="t-b">Feedback</text><text x="230" y="180" text-anchor="middle" class="t-s">propagated back</text>
+  <line x1="297" y1="166" x2="318" y2="166" class="ln" marker-end="url(#ar8)"/>
+  <rect x="320" y="140" width="130" height="52" rx="3" class="bx-g"/><text x="385" y="160" text-anchor="middle" class="t-b">Variables</text><text x="385" y="180" text-anchor="middle" class="t-s">prompt or code</text>
+  <line x1="452" y1="166" x2="473" y2="166" class="ln" marker-end="url(#ar8)"/>
+  <rect x="475" y="140" width="130" height="52" rx="3" class="bx-g"/><text x="540" y="160" text-anchor="middle" class="t-b">Update</text><text x="540" y="180" text-anchor="middle" class="t-s">LLM applies text</text>
+  <line x1="10" y1="206" x2="710" y2="206" stroke="#e2e2df" stroke-width="1"/>
+  <text x="10" y="228" class="t-s">Same metaphor, different writable surface. In both cases the base model stays frozen.</text>
+</svg>
+<figcaption>ProTeGi operates on a single instruction; TextGrad treats any variable in a computation graph as writable. Neither changes the base model.</figcaption>
+</figure>
 
 <p><strong>GEPA</strong> (<a href="https://arxiv.org/abs/2507.19457">Agrawal et al. 2025</a>, ICLR 2026 Oral) defines prompt evolution as reflective search over full execution traces. Instead of a local gradient at the failing step, it reads the whole trajectory, writes a natural-language diagnosis, and maintains a Pareto frontier of candidates that are strong on different tasks; a system-aware merge combines complementary candidates. Its notion of <em>actionable side information</em> is what the reflection consumes. The paper reports six tasks, an average 6% gain over GRPO, up to 20% on individual tasks, and up to 35× fewer rollouts. The code is <a href="https://github.com/gepa-ai/gepa">gepa-ai/gepa</a> (MIT, <code>pip install gepa</code>, also exposed as <code>dspy.GEPA</code>), with an independent artifact package at <a href="https://github.com/bespokelabsai/gepa-artifact">bespokelabsai/gepa-artifact</a>.</p>
 
@@ -256,6 +304,33 @@ Multi-agent evolution: CORAL</code></pre>
   <text x="10" y="198" class="t-s">The target's lifetime grows: one run → one optimization → persistent across tasks</text>
 </svg>
 <figcaption>Four generations of prompt optimization. The loop is stable; the object being written moves from a single instruction toward persistent context.</figcaption>
+</figure>
+
+<figure>
+<svg viewBox="0 0 720 226" role="img" aria-label="GEPA Pareto frontier versus ACE growing playbook">
+  <text x="10" y="20" class="t-t">Two ways to keep more than one candidate</text>
+  <text x="10" y="44" class="t-s">GEPA · keep a frontier, then merge back</text>
+  <rect x="10" y="54" width="74" height="34" rx="3" class="bx-g"/><text x="47" y="76" text-anchor="middle">C1</text>
+  <rect x="92" y="54" width="74" height="34" rx="3" class="bx-g"/><text x="129" y="76" text-anchor="middle">C2</text>
+  <rect x="174" y="54" width="74" height="34" rx="3" class="bx-g"/><text x="211" y="76" text-anchor="middle">C3</text>
+  <rect x="256" y="54" width="74" height="34" rx="3" class="bx-g"/><text x="293" y="76" text-anchor="middle">C4</text>
+  <line x1="47" y1="88" x2="47" y2="96" class="ln-d"/><line x1="129" y1="88" x2="129" y2="96" class="ln-d"/>
+  <line x1="211" y1="88" x2="211" y2="96" class="ln-d"/><line x1="293" y1="88" x2="293" y2="96" class="ln-d"/>
+  <line x1="47" y1="96" x2="293" y2="96" class="ln-d"/>
+  <rect x="10" y="104" width="320" height="36" rx="3" class="bx-b"/><text x="170" y="127" text-anchor="middle" class="t-b">Pareto frontier across tasks</text>
+  <rect x="10" y="148" width="320" height="36" rx="3" class="bx-p"/><text x="170" y="171" text-anchor="middle" class="t-b">system-aware merge → one prompt</text>
+  <line x1="355" y1="36" x2="355" y2="184" stroke="#e2e2df" stroke-width="1"/>
+  <text x="380" y="44" class="t-s">ACE · never converge, keep appending</text>
+  <rect x="380" y="54" width="100" height="34" rx="3" class="bx-y"/><text x="430" y="76" text-anchor="middle">v1</text>
+  <rect x="490" y="54" width="100" height="34" rx="3" class="bx-y"/><text x="540" y="76" text-anchor="middle" class="t-s">v1 + delta</text>
+  <rect x="600" y="54" width="100" height="34" rx="3" class="bx-y"/><text x="650" y="76" text-anchor="middle" class="t-s">v1 + deltas</text>
+  <line x1="482" y1="71" x2="488" y2="71" class="ln"/><line x1="592" y1="71" x2="598" y2="71" class="ln"/>
+  <rect x="380" y="104" width="320" height="36" rx="3" class="bx-b"/><text x="540" y="127" text-anchor="middle" class="t-b">grow-and-refine · incremental deltas</text>
+  <rect x="380" y="148" width="320" height="36" rx="3" class="bx-g"/><text x="540" y="171" text-anchor="middle" class="t-b">Generator / Reflector / Curator</text>
+  <line x1="10" y1="196" x2="710" y2="196" stroke="#e2e2df" stroke-width="1"/>
+  <text x="10" y="218" class="t-s">The artifact's lifetime changes: a merged prompt per optimization versus a playbook that outlives any one task.</text>
+</svg>
+<figcaption>GEPA selects a Pareto frontier and merges it into one prompt; ACE never converges and grows a playbook by deltas.</figcaption>
 </figure>
 
 <p>The direction is easy to over-read. It is not that later methods descend from earlier ones with strictly better machinery. It is that the artifact being optimized acquires a longer lifetime, and with it a need for curation rather than convergence. ACE no longer asks which single prompt is best; it asks what should be kept in a document that outlives any one task.</p>
@@ -305,6 +380,21 @@ return S_best</code></pre>
 <figcaption>The shared generate–verify–keep loop. Almost every method in this survey instantiates it; the differences live inside step 1's artifact and step 2's proposal operator.</figcaption>
 </figure>
 
+<figure>
+<svg viewBox="0 0 720 224" role="img" aria-label="A matched-budget ablation separating directional feedback from candidate selection">
+  <text x="10" y="20" class="t-t">What a matched-budget ablation would separate</text>
+  <rect x="10" y="40" width="220" height="76" rx="3" class="bx-p"/><text x="120" y="62" text-anchor="middle" class="t-b">Claimed</text><text x="120" y="84" text-anchor="middle" class="t-s">feedback is directional</text><text x="120" y="102" text-anchor="middle" class="t-s">critique points the way</text>
+  <rect x="250" y="40" width="220" height="76" rx="3" class="bx-b"/><text x="360" y="62" text-anchor="middle" class="t-b">Observed</text><text x="360" y="84" text-anchor="middle" class="t-s">many candidates</text><text x="360" y="102" text-anchor="middle" class="t-s">one validation selector</text>
+  <rect x="490" y="40" width="220" height="76" rx="3" class="bx-y"/><text x="600" y="62" text-anchor="middle" class="t-b">Control</text><text x="600" y="84" text-anchor="middle" class="t-s">deliberately wrong labels</text><text x="600" y="102" text-anchor="middle" class="t-s">same proposal budget</text>
+  <line x1="120" y1="116" x2="120" y2="132" class="ln-d"/><line x1="360" y1="116" x2="360" y2="132" class="ln-d"/><line x1="600" y1="116" x2="600" y2="132" class="ln-d"/>
+  <line x1="120" y1="132" x2="600" y2="132" class="ln-d"/>
+  <rect x="60" y="140" width="600" height="40" rx="3" class="bx-g"/><text x="360" y="165" text-anchor="middle" class="t-b">If the control improves too, direction was not doing the work.</text>
+  <line x1="10" y1="192" x2="710" y2="192" stroke="#e2e2df" stroke-width="1"/>
+  <text x="10" y="214" class="t-s">Melcer et al. 2025 report roughly 5.7B tokens and $42.5k for the search alone.</text>
+</svg>
+<figcaption>A matched-budget control is what separates directional feedback from plain candidate search. Deliberately corrupted labels still yield gains.</figcaption>
+</figure>
+
 <h3 id="signal">Where the Signal Comes From</h3>
 
 <p>If selection is doing the work, then the verifier is the component to inspect. The signals in this literature fall into a small number of families:</p>
@@ -318,6 +408,36 @@ return S_best</code></pre>
 </ul>
 
 <p>There is a quiet consequence. A method that reports a gain without stating what selected its candidates is not reporting a mechanism. And when the verifier is itself a model, improvements can be specific to that judge. This is one reason a testbed that separates the proposer from the scorer is a useful piece of infrastructure, which is where FlashRSI enters in the Case Studies section.</p>
+
+<p>The families differ mainly in what they can be fooled by.</p>
+
+<figure>
+<svg viewBox="0 0 720 262" role="img" aria-label="Five verification signals and the failure modes each one invites">
+  <defs><marker id="ar5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5b5b5b"/></marker></defs>
+  <text x="10" y="20" class="t-t">Five verification signals · what each one can be fooled by</text>
+  <rect x="10" y="36" width="124" height="58" rx="3" class="bx-y"/><text x="72" y="58" text-anchor="middle" class="t-b">Rollout reward</text><text x="72" y="78" text-anchor="middle" class="t-s">binary outcome</text>
+  <rect x="154" y="36" width="124" height="58" rx="3" class="bx-b"/><text x="216" y="58" text-anchor="middle" class="t-b">Held-out set</text><text x="216" y="78" text-anchor="middle" class="t-s">dev / test split</text>
+  <rect x="298" y="36" width="124" height="58" rx="3" class="bx-g"/><text x="360" y="58" text-anchor="middle" class="t-b">Execution check</text><text x="360" y="78" text-anchor="middle" class="t-s">must run</text>
+  <rect x="442" y="36" width="124" height="58" rx="3" class="bx-p"/><text x="504" y="58" text-anchor="middle" class="t-b">Reproduction</text><text x="504" y="78" text-anchor="middle" class="t-s">fresh seeds</text>
+  <rect x="586" y="36" width="124" height="58" rx="3" class="bx"/><text x="648" y="58" text-anchor="middle" class="t-b">Judge model</text><text x="648" y="78" text-anchor="middle" class="t-s">critique / VLM</text>
+  <line x1="72" y1="94" x2="72" y2="118" class="ln-d"/>
+  <line x1="216" y1="94" x2="216" y2="118" class="ln-d"/>
+  <line x1="360" y1="94" x2="360" y2="118" class="ln-d"/>
+  <line x1="504" y1="94" x2="504" y2="118" class="ln-d"/>
+  <line x1="648" y1="94" x2="648" y2="118" class="ln-d"/>
+  <line x1="72" y1="118" x2="648" y2="118" class="ln"/>
+  <line x1="120" y1="118" x2="120" y2="132" class="ln" marker-end="url(#ar5)"/>
+  <line x1="360" y1="118" x2="360" y2="132" class="ln" marker-end="url(#ar5)"/>
+  <line x1="600" y1="118" x2="600" y2="132" class="ln" marker-end="url(#ar5)"/>
+  <rect x="10" y="136" width="220" height="54" rx="3" class="bx-p"/><text x="120" y="158" text-anchor="middle" class="t-b">Test overfitting</text><text x="120" y="178" text-anchor="middle" class="t-s">passes the suite, not the task</text>
+  <rect x="250" y="136" width="220" height="54" rx="3" class="bx-b"/><text x="360" y="158" text-anchor="middle" class="t-b">Judge overfitting</text><text x="360" y="178" text-anchor="middle" class="t-s">learns the critic's preferences</text>
+  <rect x="490" y="136" width="220" height="54" rx="3" class="bx-g"/><text x="600" y="158" text-anchor="middle" class="t-b">Shortcut selection</text><text x="600" y="178" text-anchor="middle" class="t-s">keeps a winner, not a mechanism</text>
+  <line x1="10" y1="204" x2="710" y2="204" stroke="#e2e2df" stroke-width="1"/>
+  <text x="10" y="226" class="t-s">The verifier decides what the loop learns. A gain without a stated selection signal has no clear interpretation.</text>
+  <text x="10" y="248" class="t-s">Separating proposer from scorer is a design rule; it is not a proof that the scorer is correct.</text>
+</svg>
+<figcaption>Five families of verification signal and the failure each one invites. They differ in cost and in what can fool them, not in the loop they serve.</figcaption>
+</figure>
 
 <h2 id="layers">Component Three: Layers beyond the Prompt</h2>
 
@@ -378,6 +498,26 @@ return S_best</code></pre>
 
 <p>The three form a clean gradient of inspectability. A skill file can be read, argued with, and deleted by a person; a weight delta can only be evaluated. That difference, not the score, is what decides how comfortable a team should be putting the artifact into a production harness.</p>
 
+<figure>
+<svg viewBox="0 0 720 250" role="img" aria-label="Inspectability gradient across three write targets">
+  <defs><marker id="ar11" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5b5b5b"/></marker></defs>
+  <text x="10" y="20" class="t-t">Inspectability gradient · what a person can still do with the artifact</text>
+  <rect x="40" y="36" width="200" height="44" rx="3" class="bx-p"/><text x="140" y="56" text-anchor="middle" class="t-b">SkillOpt · skill file</text><text x="140" y="74" text-anchor="middle" class="t-s">read, argue with, delete</text>
+  <rect x="470" y="36" width="200" height="44" rx="3" class="bx-b"/><text x="570" y="56" text-anchor="middle" class="t-b">R-Zero · weights</text><text x="570" y="74" text-anchor="middle" class="t-s">evaluate only · 8 GPUs</text>
+  <line x1="140" y1="80" x2="140" y2="96" class="ln-d"/>
+  <line x1="570" y1="80" x2="570" y2="96" class="ln-d"/>
+  <line x1="40" y1="96" x2="676" y2="96" class="ln" marker-end="url(#ar11)"/>
+  <line x1="360" y1="96" x2="360" y2="118" class="ln-d"/>
+  <rect x="250" y="118" width="220" height="44" rx="3" class="bx-y"/><text x="360" y="138" text-anchor="middle" class="t-b">SkillRL · bank + policy</text><text x="360" y="156" text-anchor="middle" class="t-s">half readable, half opaque</text>
+  <text x="40" y="114" class="t-s">human-inspectable</text>
+  <text x="676" y="114" text-anchor="end" class="t-s">evaluation-only</text>
+  <line x1="10" y1="182" x2="710" y2="182" stroke="#e2e2df" stroke-width="1"/>
+  <text x="10" y="204" class="t-s">The further right an artifact sits, the harder it is to audit before deployment.</text>
+  <text x="10" y="226" class="t-s">SkillRL is genuinely mixed: the SkillBank is both a product of learning and a condition on further learning.</text>
+</svg>
+<figcaption>Three write targets on an inspectability axis. A skill file can be argued with; a weight delta can only be evaluated.</figcaption>
+</figure>
+
 <h3 id="memory-harness">Memory, Harness, Environment</h3>
 
 <p><strong>MemEvolve</strong> (<a href="https://arxiv.org/abs/2512.18746">2025</a>) defines the target as the memory system itself — schema, write policy, retrieval — rather than the entries stored in it. The repository <a href="https://github.com/bingreeky/MemEvolve">bingreeky/MemEvolve</a> (Apache-2.0) ships an <code>EvolveLab</code> and announces ICML 2026 in its README; the arXiv page carries no comments field to that effect. Its README lists 11 baselines plus 2 evolved systems where the paper says 12 systems in total, and describes the release as "not the final release". Also note the spelling: a PDF rendering in circulation shows <em>MemoEvolve</em>; the official title is <em>MemEvolve</em>.</p>
@@ -385,6 +525,22 @@ return S_best</code></pre>
 <p><strong>Continual Harness</strong> (<a href="https://arxiv.org/abs/2605.09998">Karten et al. 2026</a>) defines the whole harness as writable during an episode rather than between runs. A <code>Refiner</code> performs CRUD operations on the prompt <em>p</em>, sub-agents <em>G</em>, skills <em>K</em>, and memory <em>M</em> without resetting the environment, evaluated on long-horizon Pokémon Red / Emerald play. Code: <a href="https://github.com/sethkarten/continual-harness">sethkarten/continual-harness</a>, with a predecessor in the PokéAgent Challenge. This is reset-free evolution, and it is the setup that makes catastrophic forgetting a first-class problem, as the Case Studies section shows.</p>
 
 <p><strong>EnvHarness</strong> (<a href="https://arxiv.org/abs/2608.19880">Huang et al. 2026</a>, Google Cloud AI Research) defines evolution on the environment wrapper — <em>wrapping not authoring</em>. It keeps the original verifier intact and adds three component types, named <code>Setup / Rule / Link</code> in the <a href="https://github.com/google-research/envharness">official repository</a>. Across five benchmarks it reports up to +9.0 points on held-out tasks and a 9.8% reduction in steps. Several secondary write-ups call the components <em>Stage / Contract / Chain</em>; the paper abstract calls the designer <code>EnvRigger</code> while the README says <em>designer agent</em>. Reproducing the reported table also requires setting <code>MODEL=gemini/gemini-3.5-flash</code> explicitly, since the shipped config defaults to a different model.</p>
+
+<figure>
+<svg viewBox="0 0 720 236" role="img" aria-label="Three scopes of modification with the original verifier kept intact">
+  <defs><marker id="ar12" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5b5b5b"/></marker></defs>
+  <text x="10" y="20" class="t-t">Three scopes of modification · and the one thing that must not move</text>
+  <rect x="10" y="40" width="220" height="88" rx="3" class="bx-g"/><text x="120" y="62" text-anchor="middle" class="t-b">Memory</text><text x="120" y="86" text-anchor="middle" class="t-s">schema, write policy, retrieval</text><text x="120" y="108" text-anchor="middle" class="t-s">MemEvolve</text>
+  <line x1="232" y1="84" x2="248" y2="84" class="ln" marker-end="url(#ar12)"/>
+  <rect x="250" y="40" width="220" height="88" rx="3" class="bx-b"/><text x="360" y="62" text-anchor="middle" class="t-b">Whole harness</text><text x="360" y="86" text-anchor="middle" class="t-s">prompt, agents, skills, memory</text><text x="360" y="108" text-anchor="middle" class="t-s">Continual Harness · reset-free</text>
+  <line x1="472" y1="84" x2="488" y2="84" class="ln" marker-end="url(#ar12)"/>
+  <rect x="490" y="40" width="220" height="88" rx="3" class="bx-y"/><text x="600" y="62" text-anchor="middle" class="t-b">Environment</text><text x="600" y="86" text-anchor="middle" class="t-s">Setup / Rule / Link wrappers</text><text x="600" y="108" text-anchor="middle" class="t-s">EnvHarness</text>
+  <rect x="10" y="148" width="700" height="40" rx="3" class="bx-w"/><text x="360" y="173" text-anchor="middle" class="t-b">The original verifier stays intact · wrapping, not authoring</text>
+  <line x1="10" y1="202" x2="710" y2="202" stroke="#e2e2df" stroke-width="1"/>
+  <text x="10" y="224" class="t-s">Secondary write-ups say Stage / Contract / Chain; the official repository says Setup / Rule / Link.</text>
+</svg>
+<figcaption>Three scopes of modification arranged from internal state to the environment boundary. EnvHarness wraps an environment and keeps its verifier fixed.</figcaption>
+</figure>
 
 <p>One author-line observation is more useful than it first appears: Chengsong Huang is a shared first author on R-Zero and EnvHarness, moving from policy-side self-evolution to environment-side evolution. Peng Xia, Zifeng Wang, Tomas Pfister, and Chen-Yu Lee recur across SkillRL, EnvHarness, and RRSI. These are not independent inventions so much as a continuous research program walking outward along the same axis.</p>
 
@@ -399,6 +555,34 @@ return S_best</code></pre>
 <p><strong>CORAL</strong> (<a href="https://arxiv.org/abs/2604.01658">2026</a>) defines evolution at the level of organization: long-running agents, shared persistent memory, asynchronous execution, and a heartbeat that lets improvements propagate between agents. Code: <a href="https://github.com/Human-Agent-Society/CORAL">Human-Agent-Society/CORAL</a> (MIT). The paper reports state-of-the-art results on ten tasks and a 3–10× improvement rate. Here the writable object is neither text nor weights but the topology of collaboration, which makes the verifier question harder: an improvement may be a property of the group rather than of any individual agent.</p>
 
 <p>Both targets make the same trade in a sharper form. The further the write sits from a single prompt, the more of the system it can improve, and the less likely it is that a held-out set on one task distribution will tell you whether the improvement was real.</p>
+
+<figure>
+<svg viewBox="0 0 720 256" role="img" aria-label="Hyperagents recursive target and CORAL organizational target">
+  <defs><marker id="ar13" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5b5b5b"/></marker></defs>
+  <text x="10" y="20" class="t-t">Two targets that are not artifacts at all</text>
+  <rect x="10" y="36" width="330" height="164" rx="3" class="dashbox"/>
+  <text x="24" y="58" class="t-b">Hyperagents · one editable program</text>
+  <rect x="24" y="70" width="140" height="34" rx="3" class="bx-b"/><text x="94" y="92" text-anchor="middle">task agent</text>
+  <rect x="186" y="70" width="140" height="34" rx="3" class="bx-y"/><text x="256" y="92" text-anchor="middle" class="t-s">meta agent</text>
+  <line x1="184" y1="87" x2="166" y2="87" class="ln" marker-end="url(#ar13)"/>
+  <rect x="24" y="120" width="302" height="36" rx="3" class="bx-p"/><text x="175" y="143" text-anchor="middle" class="t-b">the editing rule itself is writable</text>
+  <path d="M 256,106 L 256,116 L 175,116 L 175,120" class="ln-d" marker-end="url(#ar13)"/>
+  <text x="24" y="174" class="t-s">recursive: the mechanism proposing edits can be edited</text>
+  <rect x="370" y="36" width="340" height="164" rx="3" class="bx-w"/>
+  <text x="384" y="58" class="t-b">CORAL · shared organization</text>
+  <rect x="470" y="70" width="140" height="34" rx="3" class="bx-g"/><text x="540" y="92" text-anchor="middle" class="t-s">shared memory</text>
+  <rect x="384" y="126" width="92" height="34" rx="3" class="bx-b"/><text x="430" y="147" text-anchor="middle" class="t-s">agent A</text>
+  <rect x="484" y="126" width="92" height="34" rx="3" class="bx-b"/><text x="530" y="147" text-anchor="middle" class="t-s">agent B</text>
+  <rect x="584" y="126" width="112" height="34" rx="3" class="bx-b"/><text x="640" y="147" text-anchor="middle" class="t-s">agent C</text>
+  <line x1="510" y1="104" x2="430" y2="126" class="ln-d"/>
+  <line x1="540" y1="104" x2="530" y2="126" class="ln-d"/>
+  <line x1="570" y1="104" x2="640" y2="126" class="ln-d"/>
+  <text x="384" y="178" class="t-s">async execution + heartbeat propagate improvements</text>
+  <line x1="10" y1="216" x2="710" y2="216" stroke="#e2e2df" stroke-width="1"/>
+  <text x="10" y="238" class="t-s">In both cases the verifier question is harder: an improvement may belong to the process or to the group.</text>
+</svg>
+<figcaption>Two write targets beyond any single artifact. Hyperagents makes the improvement mechanism editable; CORAL makes the organization the unit of change.</figcaption>
+</figure>
 
 <h2 id="cases">Case Studies</h2>
 
@@ -437,6 +621,22 @@ return S_best</code></pre>
 <figcaption>Role separation and the immutable AgentSnapshot in FlashRSI. The useful property is that an intermediate candidate can be re-tested on a benchmark that did not select it.</figcaption>
 </figure>
 
+<figure>
+<svg viewBox="0 0 720 226" role="img" aria-label="FlashRSI testbed scale and the disagreement in reported counts">
+  <text x="10" y="20" class="t-t">A testbed, not a method · many algorithms across many harnesses</text>
+  <rect x="10" y="40" width="220" height="58" rx="3" class="bx-p"/><text x="120" y="64" text-anchor="middle" class="t-b">13 RSI algorithms</text><text x="120" y="84" text-anchor="middle" class="t-s">OPRO, GEPA, ACE, RRSI, ...</text>
+  <rect x="250" y="40" width="220" height="58" rx="3" class="bx-b"/><text x="360" y="64" text-anchor="middle" class="t-b">31 benchmarks</text><text x="360" y="84" text-anchor="middle" class="t-s">30 suites, pinned configs</text>
+  <rect x="490" y="40" width="220" height="58" rx="3" class="bx-g"/><text x="600" y="64" text-anchor="middle" class="t-b">7 harnesses</text><text x="600" y="84" text-anchor="middle" class="t-s">MiniAgent, Claude Code, Codex, ...</text>
+  <line x1="120" y1="98" x2="120" y2="112" class="ln-d"/><line x1="360" y1="98" x2="360" y2="112" class="ln-d"/><line x1="600" y1="98" x2="600" y2="112" class="ln-d"/>
+  <line x1="120" y1="112" x2="600" y2="112" class="ln-d"/>
+  <rect x="110" y="120" width="500" height="40" rx="3" class="bx-y"/><text x="360" y="145" text-anchor="middle" class="t-b">one AgentSnapshot + result.json per round</text>
+  <line x1="10" y1="174" x2="710" y2="174" stroke="#e2e2df" stroke-width="1"/>
+  <text x="10" y="196" class="t-s">Counts disagree: README header 13 / 31 / 7, figure caption 12 / 30, public browser 12 methods.</text>
+  <text x="10" y="218" class="t-s">examples/experiments/ holds 96 configs = 12 algorithms x 2 harnesses x 4 benchmarks.</text>
+</svg>
+<figcaption>The scale of the FlashRSI testbed and the counts behind it. The disagreements are in the source, not a transcription error.</figcaption>
+</figure>
+
 <p>Running it is deliberately one command, and re-evaluating an intermediate candidate is another:</p>
 
 <pre><code>flashrsi run --config examples/quickstart.yaml
@@ -463,6 +663,20 @@ flashrsi evaluate --snapshot &lt;snapshot-id&gt; --benchmark &lt;held-out-suite&
 <p><strong>RRSI</strong> (<a href="https://arxiv.org/abs/2609.24972">Xia et al. 2026</a>) is a direct response. It introduces regularization into the loop: the proposer gets a time-annealed edit budget and is encouraged to explore less-visited trajectories, while the selector is equipped with a <em>critic</em> that filters benchmark-specific proposals and a <em>pruner</em> that removes changes that are too small, too costly, or no longer effective. Across eight benchmarks it reports up to +6.0 on the training distribution and up to +4.3 on five out-of-distribution ones, with a 30% reduction in policy tokens. Code: <a href="https://github.com/google-research/rrsi">google-research/rrsi</a>.</p>
 
 <p><strong>HarnessFlow</strong> (<a href="https://arxiv.org/abs/2611.06254">Hong et al. 2026</a>) takes a search view instead: MCTS over an improvement tree, a coding agent to apply edits, and a reusable mechanism library, with 15 refinements per benchmark. It reports a 69.48% average across six benchmarks, +10.89 points over the initial harness and +3.95 over Meta-Harness. The arXiv listing gives no code link.</p>
+
+<figure>
+<svg viewBox="0 0 720 232" role="img" aria-label="RRSI proposer and selector regularizers">
+  <text x="10" y="20" class="t-t">Two regularizers, one goal: keep the edit transferable</text>
+  <rect x="10" y="40" width="330" height="96" rx="3" class="bx-y"/><text x="175" y="62" text-anchor="middle" class="t-b">Proposer</text><text x="175" y="86" text-anchor="middle" class="t-s">time-annealed edit budget</text><text x="175" y="108" text-anchor="middle" class="t-s">encourage unexplored trajectories</text>
+  <rect x="380" y="40" width="330" height="96" rx="3" class="bx-b"/><text x="545" y="62" text-anchor="middle" class="t-b">Selector</text><text x="545" y="86" text-anchor="middle" class="t-s">critic filters benchmark-specific edits</text><text x="545" y="108" text-anchor="middle" class="t-s">pruner removes small / costly / stale edits</text>
+  <line x1="175" y1="136" x2="175" y2="152" class="ln-d"/><line x1="545" y1="136" x2="545" y2="152" class="ln-d"/>
+  <line x1="175" y1="152" x2="545" y2="152" class="ln-d"/>
+  <rect x="110" y="156" width="500" height="36" rx="3" class="bx-g"/><text x="360" y="179" text-anchor="middle" class="t-b">evaluate on held-out and OOD suites</text>
+  <line x1="10" y1="202" x2="710" y2="202" stroke="#e2e2df" stroke-width="1"/>
+  <text x="10" y="224" class="t-s">RRSI reports up to +6.0 in-domain, +4.3 on five OOD suites, and 30% fewer policy tokens.</text>
+</svg>
+<figcaption>Regularization in RRSI: constrain what may be proposed and filter what may be kept, then score on a second distribution.</figcaption>
+</figure>
 
 <p>Read alongside the FlashRSI experiment browser, the pattern is consistent and uncomfortable: gains concentrate in-domain and near-domain, most RSI methods degrade substantially out-of-distribution, and restricting evolution to a narrower target — skills and prompts — sometimes does better than letting the whole harness move. That last observation is the one I find most interesting, because it says the outer layers of the taxonomy may be the wrong place to spend an edit budget, not just an underexplored one.</p>
 
@@ -492,9 +706,57 @@ flashrsi evaluate --snapshot &lt;snapshot-id&gt; --benchmark &lt;held-out-suite&
 
 <p>Most of the numbers in this survey are in-domain: the same benchmark, or a held-out split of the same task generator, selected and scored the candidate. The FlashRSI browser and RRSI both report that gains shrink or reverse on out-of-distribution suites, and the forgetting result shows that evolution can remove capabilities rather than add them. A held-out set drawn from the same distribution is a control against overfitting to individual examples; it is not a control against overfitting to the benchmark itself. The distinction matters most for the outer layers, where the artifact is long-lived and expensive to roll back.</p>
 
+<figure>
+<svg viewBox="0 0 720 280" role="img" aria-label="Outer versus inner write targets and the distribution mismatch">
+  <defs><marker id="ar14" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5b5b5b"/></marker></defs>
+  <text x="10" y="20" class="t-t">Where an edit budget is spent · and which distribution checks the result</text>
+  <rect x="10" y="36" width="290" height="120" rx="3" class="dashbox"/>
+  <text x="24" y="60" class="t-b">Outer write targets</text>
+  <text x="24" y="82" class="t-s">memory · harness · environment</text>
+  <text x="24" y="102" class="t-s">improvement mechanism · organization</text>
+  <text x="24" y="126" class="t-s">long-lived, expensive to roll back</text>
+  <text x="24" y="146" class="t-s">usually selected on one benchmark</text>
+  <rect x="430" y="36" width="280" height="120" rx="3" class="bx-w"/>
+  <text x="444" y="60" class="t-b">Inner write targets</text>
+  <text x="444" y="82" class="t-s">prompt · skill · playbook</text>
+  <text x="444" y="102" class="t-s">cheap to write and to inspect</text>
+  <text x="444" y="126" class="t-s">diff is readable by a person</text>
+  <text x="444" y="146" class="t-s">still needs a held-out test</text>
+  <text x="360" y="82" text-anchor="middle" class="t-s">restrict scope</text>
+  <line x1="420" y1="100" x2="310" y2="100" class="ln-d" marker-end="url(#ar14)"/>
+  <text x="360" y="122" text-anchor="middle" class="t-s">sometimes better</text>
+  <rect x="10" y="172" width="330" height="46" rx="3" class="bx-y"/><text x="175" y="190" text-anchor="middle" class="t-b">D_dev · selects the candidate</text><text x="175" y="208" text-anchor="middle" class="t-s">same task generator as training</text>
+  <rect x="380" y="172" width="330" height="46" rx="3" class="bx-b"/><text x="545" y="190" text-anchor="middle" class="t-b">OOD · tests the artifact</text><text x="545" y="208" text-anchor="middle" class="t-s">a different distribution</text>
+  <line x1="344" y1="195" x2="376" y2="195" class="ln" marker-end="url(#ar14)"/>
+  <line x1="10" y1="230" x2="710" y2="230" stroke="#e2e2df" stroke-width="1"/>
+  <text x="10" y="252" class="t-s">A held-out split from the same generator controls example overfitting, not benchmark overfitting.</text>
+  <text x="10" y="274" class="t-s">Gains concentrate in-domain; a narrower target sometimes does better than moving the whole harness.</text>
+</svg>
+<figcaption>Outer versus inner write targets, and the distribution mismatch underneath them. The arrow marks a reported observation, not a rule.</figcaption>
+</figure>
+
 <h3 id="verifier">Verifier Reliability and Cost</h3>
 
 <p>A loop optimizes whatever signal it is given. If the signal is a unit test suite, the artifact can overfit to the tests; if it is a judge model, it can learn that judge's preferences; if it is a benchmark score, it can exploit benchmark artifacts. The cost side is equally concrete: Melcer et al.'s 5.7 billion tokens, R-Zero's eight GPUs, SkillOpt's 52 evaluation cells, and Hyperagents' warning about executing model-generated code are all reminders that the verifier and the sandbox are part of the method, not scaffolding around it. Separating the proposer from the scorer — as FlashRSI does with its Worker / Benchmark split — is a reasonable design rule, but it does not by itself make the scorer correct.</p>
+
+<figure>
+<svg viewBox="0 0 720 272" role="img" aria-label="Qualitative positioning of verifiers by cost and robustness">
+  <defs><marker id="ar15" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5b5b5b"/></marker></defs>
+  <text x="10" y="20" class="t-t">No free verifier · qualitative positioning, not measured data</text>
+  <line x1="60" y1="210" x2="690" y2="210" class="ln" marker-end="url(#ar15)"/>
+  <line x1="60" y1="210" x2="60" y2="44" class="ln" marker-end="url(#ar15)"/>
+  <text x="690" y="200" text-anchor="end" class="t-s">cost of obtaining the signal →</text>
+  <text x="60" y="38" class="t-s">↑ harder to overfit</text>
+  <rect x="80" y="176" width="150" height="24" rx="3" class="bx-y"/><text x="155" y="193" text-anchor="middle" class="t-s">rollout reward</text>
+  <rect x="150" y="144" width="170" height="24" rx="3" class="bx-p"/><text x="235" y="161" text-anchor="middle" class="t-s">judge model</text>
+  <rect x="270" y="112" width="170" height="24" rx="3" class="bx-b"/><text x="355" y="129" text-anchor="middle" class="t-s">held-out set</text>
+  <rect x="380" y="80" width="170" height="24" rx="3" class="bx-g"/><text x="465" y="97" text-anchor="middle" class="t-s">execution check</text>
+  <rect x="510" y="48" width="170" height="24" rx="3" class="bx"/><text x="595" y="65" text-anchor="middle" class="t-s">independent reproduction</text>
+  <line x1="10" y1="232" x2="710" y2="232" stroke="#e2e2df" stroke-width="1"/>
+  <text x="10" y="254" class="t-s">Cheap signals invite overfitting; expensive ones dominate the compute bill. The loop optimizes whichever one is wired in.</text>
+</svg>
+<figcaption>A qualitative map of verification signals by cost and by how hard they are to overfit. Positions are conceptual, not measured.</figcaption>
+</figure>
 
 <div class="note">
 <strong>What I am least sure about.</strong> Three open items I would want to settle before building on any of this. (1) Whether restricting the write target to skills and prompts is genuinely a better use of an edit budget, or whether the FlashRSI result is an artifact of which algorithms were run on which harnesses. (2) Whether the Pareto-frontier and grow-and-refine mechanisms survive a matched-budget ablation against plain candidate sampling — that is, whether curation buys anything beyond diversity plus a good verifier. (3) Whether an immutable, content-addressed snapshot is the right unit of comparison for methods that change weights, since those do not produce a readable harness diff at all. I have not seen clean answers to any of the three.
